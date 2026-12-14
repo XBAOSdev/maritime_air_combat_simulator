@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>XBAOS海上空战模拟</title>
+<link rel="stylesheet" href="styles.css?v=3.6.2">
+<!-- B站 Toy JS SDK：只在 B站 /toy/<slug>/ 页面里由平台真正可用。
+     【第 52 轮】改成**按环境条件注入**：
+       本地（file:// / localhost / 127.0.0.1 / ?local=1 / localStorage.ac3d_local=1）
+       直接不请求这个脚本 —— 以前本地测试时浏览器会先去等这个域名的响应，
+       要等到超时才降级，每次打开都要干等十几秒。
+     `window.AC_LOCAL = true` 之后 14-toy.js 也不做任何探测。
+     【第 54 轮】`window.toy` 已存在时一律不判本地（B站 WebView 可能用
+     file:// 加载页面，URL 启发式会误杀真实平台环境）；14-toy 里另有
+     "等 SDK 就绪 + 探测重试" 兜底，这里只是第一道闸。 -->
+<script>
+(function () {
+  /* 载入页计时起点：hideBoot 用它保证"最短显示时间" */
+  window.__bootT0 = (window.performance && performance.now) ? performance.now() : Date.now();
+  var local = false;
+  /* ⚠ 平台桥已存在（B站 自己注入过 SDK）时，一切启发式让位：
+     第 54 轮修的 bug —— 少数机型的 WebView 用 file:// / 缓存域加载 Toy 页面，
+     旧的 URL 判定会把真实平台误判为"本地"，SDK 不注入、排行榜整条失效。 */
+  if (!window.toy) {
+    try {
+      if (location.protocol === 'file:') local = true;
+      else if (/^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])$/.test(location.hostname)) local = true;
+      if (/[?&]local=1\b/.test(location.search)) local = true;
+      if (window.localStorage && localStorage.getItem('ac3d_local') === '1') local = true;
+    } catch (e) { /* 隐私模式下 localStorage 会抛，忽略 */ }
+  }
+  window.AC_LOCAL = local;
+  if (local) return;
+  if (window.toy) return;              // 平台已注入，别重复加载
+  var s = document.createElement('script');
+  s.id = 'toySdk';
+  s.src = '//s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js';
+  s.defer = true;
+  s.onload = function () { window.__toySdkLoaded = true; };
+  s.onerror = function () { window.__toySdkError = true; };
+  document.head.appendChild(s);
+})();
+</script>
+</head>
+<body>
+
+<!-- ================= 起始页 / 载入屏 =================
+     覆盖在所有层最上面（z-index 见 styles.css 的 #boot）。
+     三件事：品牌 logo、载入进度文案、健康游戏忠告与引擎署名。
+     由 index.html 末尾的 boot() 在 Game.init + Lobby.bind 之后淡出。 -->
+<div id="boot">
+  <div class="boot-inner">
+    <div class="boot-brand">
+      <img class="boot-logo" src="assets/logo.png" alt="XBAOS">
+      <p class="boot-word">XBAOS</p>
+      <h1 class="boot-title">海上空战模拟</h1>
+    </div>
+
+    <div class="boot-load">
+      <div class="boot-bar"><span id="bootBar"></span></div>
+      <p class="boot-tip" id="bootTip">游戏资源载入中...</p>
+    </div>
+
+    <div class="boot-foot">
+      <p class="boot-health">抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。<br>适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。</p>
+      <p class="boot-engine">基于 Three.js</p>
+    </div>
+  </div>
+</div>
+
+<div id="app">
+  <!-- WebGL 场景 -->
+  <canvas id="gl"></canvas>
+  <!-- HUD 覆盖层（Canvas2D 绘制，不吃 WebGL 的渲染预算） -->
+  <canvas id="hud"></canvas>
+
+  <!-- 飘字提示 -->
+  <div id="toast" class="hidden"></div>
+
+  <!-- UI 层 -->
+  <div id="ui">
+    <!-- 死亡黑屏：必须待在 #ui 里、且在面板之下（见 styles.css） -->
+    <div id="deathBlack"></div>
+
+    <!-- ================= 入场大厅（标题顶部正中 按钮全部在底部一行） ================= -->
+    <section id="menu" class="panel lobby">
+      <div class="panel-inner lobby-inner">
+
+        <!-- 版本号与日期：语义化版本 vMAJOR.MINOR.PATCH_YYYY-MM-DD，钉在面板左上角。
+             改版必须同步这里（规则见项目 MEMORY.md「版本号」一节）。 -->
+        <span class="lb-ver lb-ver-corner" id="lbVer">v3.6.3_2026-12-10</span>
+
+        <!-- ---------------- 顶部正中：品牌 / 主标题 / 副标题 ---------------- -->
+        <header class="lb-head">
+          <p class="lb-brand">XBAOS</p>
+          <h1 class="lb-title">海上空战模拟</h1>
+          <span class="lb-rule"></span>
+        </header>
+
+        <!-- ---------------- 底部：一行等高按钮（开始任务在最右） ---------------- -->
+        <div class="lb-bottom">
+          <nav class="lb-dock">
+            <button class="lb-btn" data-sheet="briefing" type="button">
+              <span class="lb-t">任务简报</span>
+              <span class="lb-d">目标 兵力编成 威胁</span>
+            </button>
+            <button class="lb-btn" data-sheet="controls" type="button">
+              <span class="lb-t">键位操作</span>
+              <span class="lb-d">飞行 武器 干扰弹</span>
+            </button>
+            <button class="lb-btn" data-sheet="records" type="button">
+              <span class="lb-t">战绩记录</span>
+              <span class="lb-d">最高分 累计击落</span>
+            </button>
+            <button class="lb-btn" data-sheet="ranks" type="button">
+              <span class="lb-t">排行榜</span>
+              <span class="lb-d">单局得分 单局波次 累计击落 累计时长</span>
+            </button>
+            <button class="lb-btn" data-sheet="settings" type="button">
+              <span class="lb-t">系统设置</span>
+              <span class="lb-d">灵敏度 画质 音量</span>
+            </button>
+            <button id="btnStart" class="lb-btn lb-go" type="button">
+              <span class="lb-t">开始任务</span>
+              <span class="lb-d">进入座舱</span>
+            </button>
+          </nav>
+
+          <!-- <p class="lb-hint">进入后点击画面锁定鼠标 按 <kbd>Esc</kbd> 暂停 按 <kbd>I</kbd> 反转俯仰 滚轮缩放视场</p> -->
+
+          <div class="lb-foot">
+            <span>&copy; 2026 XBAOS</span>
+            <a href="www.xbaos.com.cn" target="_blank" rel="noopener noreferrer">官方网站：www.xbaos.com.cn</a>
+          </div>
+        </div>
+
+        <!-- 抽屉层（sheetLayer）已移到 #ui 直属：暂停界面也要能打开
+             「系统设置」，而 #menu 在暂停时是隐藏的。 -->
+
+      </div>
+    </section>
+
+    <!-- ============================= 暂停 ============================= -->
+    <!-- 作战模式选择（点「开始任务」后弹出）。
+         与其它抽屉**同源**：同一个 .sheet-layer + .sheet 骨架，
+         不再是自己一套卡片样式（这正是"窗口和其他窗口不一样"的根因）。
+         交互：两行左右滑块，选完点「开始任务」。 -->
+    <div id="modePick" class="sheet-layer hidden">
+      <article class="sheet sheet-mode">
+        <header class="sheet-head">
+          <h2>作战模式</h2>
+          <button class="sheet-close" id="mpCancel" type="button" aria-label="关闭">关闭</button>
+        </header>
+        <div class="sheet-body">
+          <!-- 作战模式：两张并排卡片（标题 + 战场预览图）。
+               预览图由 tests/shot-modes52.js 从游戏内实拍生成，
+               放在 assets/img/ 下（对空 = 五机人字编队，对海 = 舰队航拍）。 -->
+          <div class="mp-cards" id="mpCards">
+            <button class="mp-card on" type="button" data-theater="air">
+              <span class="mp-name">对空作战</span>
+              <span class="mp-thumb"><img src="assets/img/mode-air.jpg" alt="对空作战战场预览"></span>
+            </button>
+            <button class="mp-card" type="button" data-theater="sea">
+              <span class="mp-name">对海作战<em class="mp-beta">测试版</em></span>
+              <span class="mp-thumb"><img src="assets/img/mode-sea.jpg" alt="对海作战战场预览"></span>
+            </button>
+          </div>
+          <div class="ms-row" data-key="period">
+            <span class="ms-label">时段</span>
+            <button class="ms-arrow" data-dir="-1" type="button" aria-label="切换时段">◀</button>
+            <span class="ms-value" id="msPeriod">日间</span>
+            <button class="ms-arrow" data-dir="1" type="button" aria-label="切换时段">▶</button>
+          </div>
+          <p class="ms-note" id="msNote">经典空战，在空中与敌机周旋</p>
+          <div class="sheet-actions">
+            <button class="btn primary ms-start" id="btnModeStart" type="button">开始任务</button>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <section id="pause" class="panel hidden">
+      <div class="panel-inner narrow">
+        <h1>已暂停</h1>
+        <p class="subtitle">任务挂起 随时可以继续</p>
+        <div class="actions">
+          <button id="btnResume" class="btn primary">继续任务</button>
+          <button id="btnPauseSettings" class="btn ghost">调整设置</button>
+          <button id="btnRestart" class="btn">重新开始</button>
+          <button id="btnQuit" class="btn ghost">返回大厅</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================= 结算 ============================= -->
+    <section id="gameover" class="panel hidden">
+      <div class="panel-inner narrow">
+        <h1 id="rTitle">任务结束</h1>
+        <p class="subtitle" id="rSub">被击落</p>
+
+        <table class="result">
+          <tr><th id="rL1">波次</th><td id="rWave">第 01 波</td></tr>
+          <tr><th>得分</th><td id="rScore" class="accent">0</td></tr>
+          <tr><th>击落</th><td id="rKills">0</td></tr>
+          <tr><th>友机损失</th><td id="rLoss">0</td></tr>
+          <tr><th>命中率</th><td id="rAcc">0.0%</td></tr>
+          <tr><th>飞行时间</th><td id="rTime">0:00</td></tr>
+          <tr><th>历史最高</th><td><span id="rBest">0</span> <span id="rBestTag" class="best hidden">新纪录</span></td></tr>
+        </table>
+
+        <!-- 在线排行榜排名（B站内结算后异步回填，本机模式给出说明） -->
+        <div class="r-ranks" id="rRanks"></div>
+
+        <div class="actions">
+          <button id="btnAgain" class="btn primary">再战一局</button>
+          <button id="btnMenu" class="btn ghost">返回大厅</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 二级菜单（抽屉）：大厅与暂停共用 =================
+         挂在 #ui 直属而不是 #menu 里：暂停界面同样要能打开「系统设置」，
+         而 #menu 在暂停态是 display:none 的。z-index 20 高于各面板。 -->
+    <div class="sheet-layer hidden" id="sheetLayer">
+
+      <article class="sheet" data-sheet="briefing">
+        <header class="sheet-head">
+          <h2>任务简报</h2>
+          <button class="sheet-close" type="button" aria-label="关闭">关闭</button>
+        </header>
+        <div class="sheet-body">
+          <!-- 对空作战 -->
+          <h3 class="brief-h">对空作战</h3>
+          <p class="sheet-lead">你被编入一支混成飞行队 守卫这片群岛空域 抵御逐波增强的敌方机群。</p>
+
+          <h3>兵力编成</h3>
+          <div class="force-row">
+            <span class="force-k ally">友军</span>
+            <b class="force-v" id="lobbyAlly">2</b>
+            <span class="force-u">架</span>
+          </div>
+          <div class="force-row">
+            <span class="force-k foe">敌军</span>
+            <b class="force-v" id="lobbyFoe">4</b>
+            <span class="force-u">架</span>
+          </div>
+          <p class="force-note" id="lobbyForceNote">首波编成 每波友军 +2 敌军 +3</p>
+
+          <h3>任务目标</h3>
+          <ul class="lb-list">
+            <li>击退全部来犯机群 生存到第 10 波即判定任务完成。</li>
+            <li>友军由僚机飞行员驾驶 与你协同接敌 被击落后不补充。</li>
+            <li>交战区无友军伤害 可以放心穿越己方射界。</li>
+          </ul>
+
+          <h3>威胁提示</h3>
+          <ul class="lb-list">
+            <li>敌方战机全部具备锁定与发射导弹的能力 尾追发射最危险。</li>
+            <li>被锁定与导弹来袭都会在画面中央给出告警 蜂鸣器音调随距离变化。</li>
+            <li>干扰弹按住 X 连撒 对尾后导弹效果最好 迎头来袭基本无效。</li>
+            <li>机炮可以击毁来袭导弹 硬机动也有一定概率甩掉它。</li>
+            <li>脱离火力 6 秒后敌我双方都会缓慢回血 敢脱离才有下一轮。</li>
+          </ul>
+
+          <!-- 对海作战 -->
+          <h3 class="brief-h brief-sep">对海作战<em class="mp-beta">测试版</em></h3>
+          <p class="sheet-lead">从航母弹射起飞 在舰队防空圈下与敌方机群争夺制空权 为友军打开突防走廊 直到把敌方舰队全部击沉。</p>
+
+          <h3>兵力编成</h3>
+          <div class="force-row">
+            <span class="force-k ally">友军</span>
+            <b class="force-v">31</b>
+            <span class="force-u">架</span>
+          </div>
+          <div class="force-row">
+            <span class="force-k foe">敌军</span>
+            <b class="force-v">31</b>
+            <span class="force-u">架</span>
+          </div>
+          <p class="force-note">双方各有一支舰队：我方 7 艘 敌方 8 艘 两军相距约 14 km 中间是空战区</p>
+
+          <h3>任务目标</h3>
+          <ul class="lb-list">
+            <li>击沉敌方全部舰艇即任务完成 敌方航母优先 打掉它对方就断了补给。</li>
+            <li>近防炮对友军导弹的拦截率远高于对你的 机炮拆掉炮塔就是给友军开路。</li>
+            <li>我方航母被击沉后战机无法返航 此时被击落即判定任务失败。</li>
+          </ul>
+
+          <h3>计分</h3>
+          <ul class="lb-list">
+            <li>击落敌机 击伤与击沉敌舰 拆掉炮塔 机炮拦下来袭导弹 都计入得分。</li>
+            <li>得分 累计击落 累计飞行时长 均计入排行榜（对海不参与波次榜）。</li>
+          </ul>
+
+          <h3>威胁提示</h3>
+          <ul class="lb-list">
+            <li>舰队有三层火力：近防炮直射 近炸引信舰炮 垂发导弹远程齐射。</li>
+            <li>垂发导弹先垂直升空再转向 末端会加速突防 越高的弹末端越快。</li>
+            <li>越靠近敌方舰队越容易被集火 强行越过战线会被敌机死咬。</li>
+            <li>敌方反舰导弹专门打我方舰艇 机身标记的红色菱形就是它。</li>
+          </ul>
+        </div>
+      </article>
+
+      <article class="sheet" data-sheet="controls">
+        <header class="sheet-head">
+          <h2>键位操作</h2>
+          <button class="sheet-close" type="button" aria-label="关闭">关闭</button>
+        </header>
+        <div class="sheet-body">
+          <h3>飞行</h3>
+          <dl class="keys">
+            <dt>鼠标移动</dt><dd>操纵杆 前推俯冲 后移拉升 左右滚转</dd>
+            <dt>滚轮</dt><dd>视场缩放 三档 拉近便于瞄准</dd>
+            <dt>W / S</dt><dd>油门 增 / 减</dd>
+            <dt>B</dt><dd>一键收油到慢车</dd>
+            <dt>Q / E</dt><dd>滚转 左 / 右</dd>
+            <dt>A / D</dt><dd>方向舵 偏航微调</dd>
+            <dt>方向键</dt><dd>备用俯仰与滚转 上键为拉升</dd>
+            <dt>Shift</dt><dd>加力燃烧 消耗能量条</dd>
+            <dt>C</dt><dd>航行灯 开 / 关</dd>
+            <dt>V</dt><dd>后视 显示机尾模型</dd>
+          </dl>
+          <h3>武器</h3>
+          <dl class="keys">
+            <dt>左键 / 空格</dt><dd>机炮 高射速 约 2.5 秒连射即过热 建议点射</dd>
+            <dt>右键</dt><dd>发射导弹 需先完成锁定</dd>
+            <dt>X</dt><dd>干扰弹 按住连撒 每秒 10 发 上限 220 发</dd>
+            <dt>Z</dt><dd>切换锁定目标 锁定范围内可同时照射多个目标</dd>
+          </dl>
+          <h3>系统</h3>
+          <dl class="keys">
+            <dt>R</dt><dd>雷达量程 三档循环 触屏为长按「雷达」</dd>
+            <dt>1 ~ 4</dt><dd>僚机指令 集火 / 掩护 / 自由 / 撤离</dd>
+            <dt>I</dt><dd>反转鼠标俯仰方向</dd>
+            <dt>M</dt><dd>静音开关</dd>
+            <dt>Esc</dt><dd>暂停（暂停界面可调整设置）</dd>
+          </dl>
+        </div>
+      </article>
+
+      <article class="sheet" data-sheet="records">
+        <header class="sheet-head">
+          <h2>战绩记录</h2>
+          <button class="sheet-close" type="button" aria-label="关闭">关闭</button>
+        </header>
+        <div class="sheet-body">
+          <table class="result">
+            <tr><th>历史最高分</th><td id="recBest" class="accent">0</td></tr>
+            <tr><th>上一局得分</th><td id="lobbyLast">暂无记录</td></tr>
+            <tr><th>最高到达波次</th><td id="recWave">0</td></tr>
+            <tr><th>累计出勤</th><td id="recSorties">0 次</td></tr>
+            <tr><th>累计击落</th><td id="recKills">0</td></tr>
+            <tr><th>累计友机损失</th><td id="recLosses">0</td></tr>
+            <tr><th>累计飞行时间</th><td id="recTime">0:00</td></tr>
+          </table>
+          <p class="sheet-note">记录保存在本机浏览器 清除站点数据会一并清空。</p>
+          <div class="sheet-actions">
+            <button class="btn ghost" id="btnClearRecords" type="button">清除记录</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="sheet" data-sheet="ranks">
+        <header class="sheet-head">
+          <h2>排行榜</h2>
+          <button class="sheet-close" type="button" aria-label="关闭">关闭</button>
+        </header>
+        <div class="sheet-body">
+          <p class="sheet-note" id="rankEnv">检测运行环境中…</p>
+          <nav class="rank-tabs">
+            <button class="rt on" data-board="1" type="button">单局得分</button>
+            <button class="rt" data-board="4" type="button">单局波次</button>
+            <button class="rt" data-board="2" type="button">累计击落</button>
+            <button class="rt" data-board="3" type="button">累计时长</button>
+          </nav>
+          <div class="rank-list" id="rankList"><p class="rank-empty">正在读取…</p></div>
+          <p class="rank-mine" id="rankMine"></p>
+          <div class="sheet-actions">
+            <button class="btn ghost" id="btnRankRefresh" type="button">刷新榜单</button>
+          </div>
+        </div>
+      </article>
+
+      <article class="sheet" data-sheet="settings">
+        <header class="sheet-head">
+          <h2>系统设置</h2>
+          <button class="sheet-close" type="button" aria-label="关闭">关闭</button>
+        </header>
+        <div class="sheet-body">
+          <!-- 设置按大类折叠成四个下拉组：组头是一整行按钮，点击展开/收起。
+               展开动画由 13-lobby 写 max-height 驱动（纯 CSS 无法按内容高度过渡）。 -->
+          <section class="set-group" data-group="op">
+            <button class="set-group-head" type="button" aria-expanded="false">
+              <span class="set-group-name">操作</span>
+              <span class="set-group-hint">操作方式 灵敏度 俯仰 油门</span>
+              <span class="set-caret" aria-hidden="true"></span>
+            </button>
+            <div class="set-group-body">
+              <div class="set-group-inner">
+                <div class="set-row">
+                  <label for="setOpMode">操作方式</label>
+                  <select id="setOpMode">
+                    <option value="auto">自动识别</option>
+                    <option value="kbm">键鼠</option>
+                    <option value="touch">触控</option>
+                  </select>
+                </div>
+                <div class="set-row">
+                  <label for="setSens">鼠标灵敏度</label>
+                  <input type="range" id="setSens" min="30" max="160" step="5" value="100">
+                  <output id="setSensVal">100%</output>
+                </div>
+                <div class="set-row">
+                  <label for="setInvert">俯仰方向</label>
+                  <label class="sw"><input type="checkbox" id="setInvert"><span>杆式 前推俯冲 后移拉升</span></label>
+                </div>
+                <div class="set-row">
+                  <label for="setBattleThrottle">战斗油门</label>
+                  <label class="sw"><input type="checkbox" id="setBattleThrottle"><span>自动管理油门 咬尾收油 追逃满油 仅触屏</span></label>
+                </div>
+                <div class="set-row">
+                  <label for="setLeftHanded">镜像操控</label>
+                  <label class="sw"><input type="checkbox" id="setLeftHanded"><span>整套触控左右互换 摇杆移到右侧 武器移到左侧</span></label>
+                </div>
+                <!-- 已隐去的设置项（功能与代码保留，统一强制回初值 ergo） -->
+                <div class="set-row is-hidden">
+                  <label for="setTouchLayout">触控布局</label>
+                  <select id="setTouchLayout">
+                    <option value="ergo">人体工学 拇指弧形（推荐）</option>
+                    <option value="classic">经典 五键竖排</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="set-group" data-group="gfx">
+            <button class="set-group-head" type="button" aria-expanded="false">
+              <span class="set-group-name">画面</span>
+              <span class="set-group-hint">质量 材质 航迹 帧率 横屏</span>
+              <span class="set-caret" aria-hidden="true"></span>
+            </button>
+            <div class="set-group-body">
+              <div class="set-group-inner">
+                <div class="set-row">
+                  <label for="setQuality">画面质量</label>
+                  <select id="setQuality">
+                    <option value="1">低 像素比 1.0</option>
+                    <option value="1.5">中 像素比 1.5</option>
+                    <option value="2">高 像素比 2.0</option>
+                  </select>
+                </div>
+                <div class="set-row">
+                  <label for="setMaterial">材质</label>
+                  <select id="setMaterial">
+                    <option value="smooth">流畅 轻量模型（低配设备）</option>
+                    <option value="fine">精致 细致海面与地形（推荐）</option>
+                    <option value="ultra">极致 写实山峦与云层（高配设备）</option>
+                  </select>
+                </div>
+                <div class="set-row">
+                  <label for="setTrailQuality">航迹云</label>
+                  <select id="setTrailQuality">
+                    <option value="auto">自动 精细（推荐）</option>
+                    <option value="off">关闭</option>
+                    <option value="basic">标准 连续航迹</option>
+                    <option value="fine">精细 细密航迹</option>
+                    <option value="ultra">极致 最细航迹</option>
+                  </select>
+                </div>
+                <div class="set-row">
+                  <label for="setAdaptive">自适应画质</label>
+                  <label class="sw"><input type="checkbox" id="setAdaptive"><span>帧率不足时自动降低渲染分辨率</span></label>
+                </div>
+                <div class="set-row">
+                  <label for="setFps">帧率显示</label>
+                  <label class="sw"><input type="checkbox" id="setFps"><span>游戏中在右下角显示实时帧率 每秒刷新一次</span></label>
+                </div>
+                <div class="set-row">
+                  <label for="setAutoLandscape">自动横屏</label>
+                  <label class="sw"><input type="checkbox" id="setAutoLandscape"><span>所有界面保持横屏 含大厅 在线同步</span></label>
+                </div>
+                <!-- 已隐去的设置项（功能与代码保留，统一强制回初值 关） -->
+                <div class="set-row is-hidden">
+                  <label for="setPanels">画面数据面板</label>
+                  <label class="sw"><input type="checkbox" id="setPanels"><span>显示四周的空速 高度 雷达 弹药读数</span></label>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="set-group" data-group="audio">
+            <button class="set-group-head" type="button" aria-expanded="false">
+              <span class="set-group-name">音频</span>
+              <span class="set-group-hint">音效 座舱氛围</span>
+              <span class="set-caret" aria-hidden="true"></span>
+            </button>
+            <div class="set-group-body">
+              <div class="set-group-inner">
+                <div class="set-row">
+                  <label for="setVol">音效音量</label>
+                  <input type="range" id="setVol" min="0" max="100" step="5" value="62">
+                  <output id="setVolVal">62%</output>
+                </div>
+                <div class="set-row">
+                  <label for="setAmbient">座舱氛围音</label>
+                  <label class="sw"><input type="checkbox" id="setAmbient"><span>自检继电器 僚机通讯 零散继电器 纯氛围不影响战斗</span></label>
+                </div>
+                <div class="set-row">
+                  <label for="setAmbVol">氛围音量</label>
+                  <input type="range" id="setAmbVol" min="50" max="250" step="10" value="100">
+                  <output id="setAmbVolVal">100%</output>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="set-group" data-group="data">
+            <button class="set-group-head" type="button" aria-expanded="false">
+              <span class="set-group-name">数据</span>
+              <span class="set-group-hint">排行榜上报</span>
+              <span class="set-caret" aria-hidden="true"></span>
+            </button>
+            <div class="set-group-body">
+              <div class="set-group-inner">
+                <div class="set-row">
+                  <label for="setNoUpload">数据不上榜</label>
+                  <label class="sw"><input type="checkbox" id="setNoUpload"><span>开启后 成绩与战绩不再上传排行榜 仅保存在本机</span></label>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <p class="sheet-note">设置立即生效 并保存在本机浏览器。操作方式只在本会话有效 刷新后回到自动识别。「自动横屏」是在线保存的唯一设置项 B站云存储同步一份 本地缓存被清后可自动恢复 同步失败静默。「数据不上榜」「材质」只保存在本机 不做云同步。</p>
+          <div class="sheet-actions">
+            <button class="btn ghost" id="btnResetSettings" type="button">恢复默认</button>
+          </div>
+        </div>
+      </article>
+
+      <!-- 开发者工具（音效试听台）。入口：3 秒内连点 5 次上面那个「系统设置」标题，
+           全程无提示（17-devtools.js 里绑定）。不做手机窄屏适配。 -->
+      <article class="sheet sheet-dev" data-sheet="dev">
+        <header class="sheet-head">
+          <h2>开发者模式</h2>
+          <button class="sheet-close" type="button" aria-label="关闭">关闭</button>
+        </header>
+        <div class="sheet-body">
+          <p class="sheet-note">音效试听台。沟通时只需报 ID（例如 alarm.hull），不必描述音色。播放按钮给的是"典型参数"下的声音，实际游戏里响度还受距离与场景影响。</p>
+          <div id="devSfxList" class="dev-list"></div>
+        </div>
+      </article>
+
+    </div>
+
+  </div>
+
+  <!-- ========================= 触控操作层（移动端） =========================
+       只在触控模式 + playing 状态显示（15-touch.js 控制显隐）。
+       两套布局共存，由 #touchLayer 上的 class 切换（settings.touchLayout）：
+         · lay-ergo    人体工学（默认）：武器三键成拇指弧内缩，加力与后视
+                       横排在武器簇顶端，所有控件距屏幕底留白 —— 见 styles.css
+         · lay-classic 经典：五键竖排在右下、全部贴右缘与底边
+       可叠加 lay-lh（镜像操控）整套左右镜像。
+       中央留给座舱仪表盘与 HUD 玻璃。 -->
+  <div id="touchLayer" class="hidden lay-ergo">
+    <!-- 左下：虚拟摇杆（上推俯冲 下拉拉升 左右滚转；双击轻点=自动改出） -->
+    <div id="tcStick" class="tc-stick">
+      <div id="tcStickPow"></div>
+      <div id="tcStickKnob"></div>
+    </div>
+
+    <!-- 右缘：垂直油门滑条（上=满油门） -->
+    <div id="tcThrottle" class="tc-throttle">
+      <div class="tc-th-track">
+        <div id="tcThFill"></div>
+      </div>
+      <div id="tcThKnob"></div>
+      <span class="tc-th-label">油门</span>
+    </div>
+
+    <!-- 武器与动作按钮。经典布局下由 .tc-actions 的 flex 竖排在右下；
+         人体工学布局（.lay-ergo）下 .tc-actions 铺满触控层、各按钮独立绝对定位，
+         加力与后视横排到武器簇顶端。子元素由 15-touch.js 的灯语系统写入：
+         余量角标（导弹/干扰弹剩余发数）+ 机炮过热条。 -->
+    <div class="tc-actions">
+      <button id="tcRear" class="tc-btn tc-sm" type="button">后视</button>
+      <button id="tcBurner" class="tc-btn tc-sm" type="button">加力</button>
+      <button id="tcLights" class="tc-btn tc-sm" type="button">灯</button>
+      <button id="tcFlare" class="tc-btn tc-sm" type="button">干扰<span class="tc-ammo" id="tcFlareN"></span></button>
+      <button id="tcMissile" class="tc-btn tc-md" type="button">导弹<span class="tc-ammo" id="tcMslN"></span></button>
+      <button id="tcAim" class="tc-btn tc-sm" type="button">瞄准</button>
+      <button id="tcGun" class="tc-btn tc-lg" type="button">机炮<span class="tc-heat" id="tcGunHeat"></span></button>
+      <!-- 机炮正下方：雷达量程（R 键的触屏等价物）。
+           点按按 4.2 → 2.1 → 1.05 km 循环，状态在 AC.Radar（与仪表雷达同源），
+           按钮文案实时显示"雷达 2 / 雷达 3"。 -->
+      <button id="tcRadar" class="tc-btn tc-sm" type="button">雷达</button>
+    </div>
+
+    <!-- 摇杆正下方：方向舵（偏航微调，对应 A/D） -->
+    <div class="tc-rudder">
+      <button id="tcYawL" class="tc-btn tc-sm" type="button">◄舵</button>
+      <button id="tcYawR" class="tc-btn tc-sm" type="button">舵►</button>
+    </div>
+
+    <!-- 左上：暂停 -->
+    <button id="tcPause" class="tc-btn tc-pause" type="button">Ⅱ 暂停</button>
+
+    <!-- 左上下方：指挥。点开后横向展开成一条指挥条（见 styles.css #orderBar）。
+         点指令 → 下达并收回；点条外**不收回**（用户明确要求） -->
+    <button id="tcOrder" class="tc-btn tc-order" type="button">指挥</button>
+    <!-- 指挥下方：自由视角（F 键的触屏等价物）。
+         点按进入 / 退出；进入后滑动屏幕改为转动视线，不再推杆。
+         位置与「暂停 / 指挥」同列同宽，见 styles.css #tcLook。 -->
+    <button id="tcLook" class="tc-btn tc-look" type="button">自由视角</button>
+    <div id="orderBar" class="order-bar hidden">
+      <button class="ob-btn ob-close" type="button" data-order="close">×</button>
+      <button class="ob-btn" type="button" data-order="focus">集火</button>
+      <button class="ob-btn" type="button" data-order="cover">掩护</button>
+      <button class="ob-btn" type="button" data-order="free">自由</button>
+      <button class="ob-btn" type="button" data-order="break">撤离</button>
+    </div>
+  </div>
+
+  <!-- ========================= 键位提示（仅键鼠模式） =========================
+       只在"键鼠"操作模式 + 飞行中显示（12-game.js 控制显隐）。
+       只列核心键位与操作名称；导弹逼近时 X 行变红闪烁提醒放干扰弹。 -->
+  <div id="kbHints" class="hidden">
+    <div class="kb-row"><span class="kb-key">左键</span>机炮</div>
+    <div class="kb-row"><span class="kb-key">右键</span>导弹</div>
+    <div class="kb-row" id="kbX"><span class="kb-key">X</span>干扰弹</div>
+    <div class="kb-row"><span class="kb-key">C</span>航行灯</div>
+    <div class="kb-row"><span class="kb-key">Shift</span>加力</div>
+    <div class="kb-row"><span class="kb-key">W S</span>油门</div>
+    <div class="kb-row"><span class="kb-key">A D</span>方向舵</div>
+    <div class="kb-row"><span class="kb-key">V</span>后视</div>
+    <div class="kb-row"><span class="kb-key">F</span>自由视角</div>
+    <div class="kb-row"><span class="kb-key">R</span>雷达比例</div>
+    <div class="kb-row"><span class="kb-key">Esc</span>暂停</div>
+    <!-- 指挥键单独成组、放在最下方：它们是"一次性指令"，
+         和上面的持续操作（飞行 / 武器）不是一类，混排容易误触 -->
+    <div class="kb-row kb-sep"><span class="kb-key">1</span>集火</div>
+    <div class="kb-row"><span class="kb-key">2</span>掩护</div>
+    <div class="kb-row"><span class="kb-key">3</span>自由</div>
+    <div class="kb-row"><span class="kb-key">4</span>撤离</div>
+  </div>
+
+  <!-- ========================= 横屏提示（移动端竖屏） =========================
+       非 Toy 环境：引导用户旋转设备；
+       Toy 环境：容器横屏由 SDK setContainerMode 负责，转过来后本层自动消失。 -->
+  <div id="rotateOverlay" class="hidden">
+    <div class="rot-box">
+      <div class="rot-icon">⟳</div>
+      <h2>请横屏游玩</h2>
+      <p>本作是座舱视角飞行模拟 横屏才能获得完整的操作与视野</p>
+      <p class="rot-sub">旋转设备后本提示会自动消失</p>
+    </div>
+  </div>
+
+  <!-- 致命错误提示（WebGL 不可用等） -->
+  <div id="fatal" class="hidden"></div>
+</div>
+
+<script src="lib/three.min.js"></script>
+<script src="src/01-config.js"></script>
+<script src="src/02-utils.js"></script>
+<script src="src/03-textures.js"></script>
+<script src="src/04-audio.js"></script>
+<script src="src/05-world.js"></script>
+<script src="src/06-cockpit.js"></script>
+<script src="src/06b-mfd.js"></script>
+<script src="src/07-effects.js"></script>
+<script src="src/08-projectiles.js"></script>
+<script src="src/09-enemy.js"></script>
+<script src="src/10-player.js"></script>
+<script src="src/11-hud.js"></script>
+<script src="src/12-game.js"></script>
+<script src="src/13-lobby.js"></script>
+<script src="src/14-toy.js"></script>
+<script src="src/15-touch.js"></script>
+<script src="src/16-trails.js"></script>
+<script src="src/17-devtools.js"></script>
+<script src="src/18-sea.js"></script>
+
+<script>
+(function () {
+  'use strict';
+
+  function showFatal(msg) {
+    var el = document.getElementById('fatal');
+    if (!el) return;
+    el.className = '';
+    el.innerHTML = '<div class="fatal-box"><h2>无法启动</h2><p>' + msg + '</p></div>';
+  }
+
+  function boot() {
+    var glCanvas = document.getElementById('gl');
+    var hudCanvas = document.getElementById('hud');
+
+    /* ---- 前置检查：任何一环缺失都给出可读的错误，而不是白屏 ---- */
+    if (!window.THREE) {
+      showFatal('Three.js 依赖未能加载。请确认 <code>lib/three.min.js</code> 与 index.html 在同一目录树下。');
+      return;
+    }
+    var missing = [];
+    ['CFG', 'U', 'TX', 'Audio', 'World', 'Cockpit', 'Effects', 'Projectiles', 'Enemy', 'Player', 'HUD', 'Game', 'Lobby', 'Toy', 'Touch']
+      .forEach(function (k) { if (!window.AC || !AC[k]) missing.push(k); });
+    if (missing.length) {
+      showFatal('模块加载不完整，缺少：<code>' + missing.join(', ') + '</code>');
+      return;
+    }
+    if (!glCanvas || !hudCanvas) {
+      showFatal('页面结构异常，未找到渲染画布。');
+      return;
+    }
+
+    try {
+      AC.Game.init({ glCanvas: glCanvas, hudCanvas: hudCanvas });
+    } catch (err) {
+      console.error(err);
+      showFatal('初始化失败：' + (err && err.message ? err.message : String(err)) +
+        '<br><span class="small">请使用支持 WebGL 的现代浏览器，并确认硬件加速已开启。</span>');
+      return;
+    }
+
+    /* ---- 触控 / Toy 平台层：先于 Lobby.bind 就位 ----
+       Lobby.applySettings 会调用 Touch.setMode 应用操作方式；
+       Toy.init 是异步探测，不阻塞启动，失败自动降级为纯本机模式。 */
+    try {
+      AC.Touch.init();
+      AC.Toy.init();
+    } catch (err) {
+      console.error(err);
+    }
+
+    /* ---- 大厅（抽屉 / 设置 / 记录）---- */
+    try {
+      AC.Lobby.bind();
+    } catch (err) {
+      console.error(err);
+    }
+
+    /* ---- 起始页收尾 ----
+       资源（Three / 18 个脚本 / 世界与座舱的首次构建）在前面已经全部就绪，
+       这里只把进度条推满、再做一次淡出。
+       最短显示 700 ms：构建很快时立刻消失会像"闪了一下"，反而不像加载页。 */
+    (function hideBoot() {
+      var boot = document.getElementById('boot');
+      if (!boot) return;
+      /* 取证开关：地址带 ?boot=1 时把载入页留在屏幕上（截图用）。
+         正常游玩不会带这个参数，行为完全不受影响。 */
+      if (/[?&]boot=1\b/.test(location.search)) {
+        if (document.getElementById('bootBar')) {
+          document.getElementById('bootBar').style.width = '100%';
+        }
+        return;
+      }
+      var bar = document.getElementById('bootBar');
+      var tip = document.getElementById('bootTip');
+      if (bar) bar.style.width = '100%';
+      if (tip) tip.textContent = '准备就绪';
+      var t0 = window.__bootT0 || 0;
+      var wait = Math.max(0, 700 - (performance.now() - t0));
+      setTimeout(function () {
+        boot.classList.add('done');
+        setTimeout(function () {
+          if (boot.parentNode) boot.parentNode.removeChild(boot);
+        }, 480);
+      }, wait);
+    })();
+
+    /* ---- 传统面板按钮绑定 ---- */
+    function on(id, fn) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('click', function (e) {
+        e.preventDefault();
+        AC.Audio.resume();
+        fn();
+      });
+    }
+
+    /* ---- 作战模式选择 ----
+       两行左右滑块（作战 / 时段），选完点「开始任务」。
+       重开 / 再战一局沿用本局模式，不再追问（12-game.startGame 的缺省值）。 */
+    var modePick = document.getElementById('modePick');
+    var mpSel = { theater: 'air', period: 'day' };
+    /* 说明文案（第 52 轮）：每种模式一句话，不再罗列"波次/排行/复活"这类
+       机制说明 —— 那些放进「任务简报」，选择窗只要让人看懂"这是什么仗"。 */
+    function mpDesc() {
+      return mpSel.theater === 'sea'
+        ? '保护己方舰队，击败敌方舰队'
+        : '经典空战，在空中与敌机周旋';
+    }
+    function mpRender() {
+      var p = document.getElementById('msPeriod');
+      var n = document.getElementById('msNote');
+      var cards = document.querySelectorAll('#mpCards .mp-card');
+      for (var i = 0; i < cards.length; i++) {
+        cards[i].classList.toggle('on', cards[i].getAttribute('data-theater') === mpSel.theater);
+      }
+      if (p) p.textContent = mpSel.period === 'night' ? '夜间' : '日间';
+      if (n) n.textContent = mpDesc();
+    }
+    function closeModePick() {
+      if (modePick) modePick.classList.add('hidden');
+    }
+    on('btnStart', function () {
+      AC.Audio.uiConfirm();
+      AC.Lobby.closeSheets();
+      if (modePick) { mpRender(); modePick.classList.remove('hidden'); }
+      else AC.Game.startGame('day');
+    });
+    if (modePick) {
+      /* 点卡片直接选模式（比左右箭头少点两次，也才放得下预览图） */
+      var mpCards = modePick.querySelectorAll('#mpCards .mp-card');
+      for (var mc = 0; mc < mpCards.length; mc++) {
+        mpCards[mc].addEventListener('click', function (e) {
+          e.preventDefault();
+          AC.Audio.uiClick();
+          var t = this.getAttribute('data-theater');
+          if (t === 'air' || t === 'sea') mpSel.theater = t;
+          mpRender();
+        });
+      }
+      var mpArrows = modePick.querySelectorAll('.ms-arrow');
+      for (var mi = 0; mi < mpArrows.length; mi++) {
+        mpArrows[mi].addEventListener('click', function (e) {
+          e.preventDefault();
+          AC.Audio.uiClick();
+          var row = this.parentNode;
+          var key = row ? row.getAttribute('data-key') : '';
+          if (key === 'theater') mpSel.theater = (mpSel.theater === 'air') ? 'sea' : 'air';
+          else mpSel.period = (mpSel.period === 'day') ? 'night' : 'day';
+          mpRender();
+        });
+      }
+      mpRender();
+
+      var mpCancel = document.getElementById('mpCancel');
+      if (mpCancel) mpCancel.addEventListener('click', function (e) {
+        e.preventDefault(); AC.Audio.uiClick(); closeModePick();
+      });
+      var mpStart = document.getElementById('btnModeStart');
+      if (mpStart) mpStart.addEventListener('click', function (e) {
+        e.preventDefault();
+        AC.Audio.uiConfirm();
+        closeModePick();
+        AC.Game.startGame(mpSel.period, mpSel.theater);
+      });
+      /* 点遮罩空白处关闭（与抽屉同一套行为） */
+      modePick.addEventListener('click', function (e) {
+        if (e.target === modePick) { AC.Audio.uiClick(); closeModePick(); }
+      });
+      /* Esc：捕获阶段抢先，避免被 Player 的 keydown 吃掉 */
+      window.addEventListener('keydown', function (e) {
+        if (!modePick || modePick.classList.contains('hidden')) return;
+        if (e.key === 'Escape' || e.code === 'Escape') {
+          e.preventDefault(); e.stopPropagation(); closeModePick();
+        }
+      }, true);
+    }
+    on('btnResume', function () { AC.Audio.uiClick(); AC.Lobby.closeSheets(); AC.Game.resumeGame(); });
+    /* 暂停界面调整设置：打开共用的「系统设置」抽屉（Esc 已由 Lobby
+       在捕获阶段拦截为"关抽屉"，不会误触继续任务）。 */
+    on('btnPauseSettings', function () { AC.Audio.uiClick(); AC.Lobby.openSheet('settings'); });
+    on('btnRestart', function () { AC.Audio.uiConfirm(); AC.Game.startGame(AC.Game.mode, AC.Game.theater); });
+    on('btnQuit', function () { AC.Audio.uiClick(); AC.Game.quitToMenu(); });
+    on('btnAgain', function () { AC.Audio.uiConfirm(); AC.Game.startGame(AC.Game.mode, AC.Game.theater); });
+    on('btnMenu', function () { AC.Audio.uiClick(); AC.Game.quitToMenu(); });
+
+    /* ---- 全局兜底：捕获未处理异常，避免 game loop 静默死掉 ---- */
+    window.addEventListener('error', function (e) {
+      console.error('[AC3D] uncaught', e.message, e.filename, e.lineno);
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();
+</script>
+
+</body>
+</html>
