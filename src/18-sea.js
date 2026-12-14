@@ -95,6 +95,84 @@
     return _hullTexCache;
   }
 
+  /* 上层建筑外板纹理（第 125 轮）：焊接板缝 + 锈痕 + 噪点。
+     配合 taperGeo 的 uv（每个面 0..1，repeat 2×2）—— 大到舰岛、小到护航舰
+     的锥台塔身都用它。旧版 M2.super 是纯色 Phong，大面积就一片死灰。 */
+  let _superTexCache = null;
+  function superTexture() {
+    if (_superTexCache) return _superTexCache;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 256;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#6a7370'; g.fillRect(0, 0, 256, 256);
+    let sd = 42424242;
+    const rnd = () => (sd = (sd * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    /* 大块明暗 */
+    for (let i = 0; i < 14; i++) {
+      const x = rnd() * 256, y = rnd() * 256, r = 20 + rnd() * 80;
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, rnd() < 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.06)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    /* 咬合板缝：横向 4 道 + 错缝竖向 4 道 */
+    g.strokeStyle = 'rgba(0,0,0,0.26)'; g.lineWidth = 1.5;
+    for (let y = 0; y < 256; y += 64) { g.beginPath(); g.moveTo(0, y + 0.5); g.lineTo(256, y + 0.5); g.stroke(); }
+    for (let r = 0; r < 4; r++) {
+      const off = (r & 1) ? 64 : 0;
+      for (let x = off; x < 256 + off; x += 128) {
+        g.beginPath(); g.moveTo(x % 256 + 0.5, r * 64); g.lineTo(x % 256 + 0.5, r * 64 + 64); g.stroke();
+      }
+      /* 缝上高光 */
+      g.strokeStyle = 'rgba(255,255,255,0.09)'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(0, r * 64 + 2.5); g.lineTo(256, r * 64 + 2.5); g.stroke();
+      g.strokeStyle = 'rgba(0,0,0,0.26)'; g.lineWidth = 1.5;
+    }
+    /* 竖向流锈（淡） */
+    for (let i = 0; i < 22; i++) {
+      const x = rnd() * 256, y = 10 + rnd() * 80, l = 20 + rnd() * 110;
+      const gr = g.createLinearGradient(0, y, 0, y + l);
+      gr.addColorStop(0, 'rgba(108,72,45,0.25)'); gr.addColorStop(1, 'rgba(108,72,45,0)');
+      g.fillStyle = gr; g.fillRect(x, y, 1 + rnd() * 1.6, l);
+    }
+    /* 噪点 */
+    for (let i = 0; i < 2600; i++) {
+      g.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.06)';
+      g.fillRect(rnd() * 256, rnd() * 256, 1, 1);
+    }
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(2, 2);
+    t.anisotropy = 4;
+    _superTexCache = t;
+    return t;
+  }
+
+  /* 相控阵阵面纹理（第 125 轮）：16×16 的小辐射单元，读作 AESA 阵面。 */
+  let _arrayTexCache = null;
+  function arrayTexture() {
+    if (_arrayTexCache) return _arrayTexCache;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 128;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#262d2f'; g.fillRect(0, 0, 128, 128);
+    for (let r = 0; r < 16; r++) {
+      for (let c = 0; c < 16; c++) {
+        const x = 3 + c * 7.75, y = 3 + r * 7.75;
+        g.fillStyle = ((r + c) & 1) ? '#56625f' : '#465251';
+        g.fillRect(x, y, 5.6, 5.2);
+        g.fillStyle = 'rgba(0,0,0,0.42)'; g.fillRect(x, y + 5.2, 5.6, 0.9);
+        g.fillStyle = 'rgba(255,255,255,0.10)'; g.fillRect(x, y, 5.6, 0.8);
+      }
+    }
+    g.strokeStyle = '#151a1c'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, 125, 125);
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 4;
+    _arrayTexCache = t;
+    return t;
+  }
+
   /* ------------------------------------------------------------ 材质 */
   let M = null;
   function mats() {
@@ -117,10 +195,18 @@
       /* 航母甲板是多边形挤出的，三角形绕序与 Box 不同 —— 用 FrontSide 时
          顶面会被当成背面剔除（取证图里表现为"甲板中央露出下面的箱体"）。
          单独一份 DoubleSide 材质，只给这一块几何用。 */
+      /* 第 125 轮：甲板改为"贴图承载标线"。map 在 _buildCarrier 里按舰体
+         尺寸生成并挂上（白色乘数让贴图按原色显示）；side 仍是 DoubleSide
+         —— 挤出的多边形顶面绕序与 Box 相反。 */
       deckCvDS: new THREE.MeshPhongMaterial({
-        color: 0x2b3130, specular: 0x0e1112, shininess: 6, side: THREE.DoubleSide
+        color: 0xffffff, specular: 0x0e1112, shininess: 6, side: THREE.DoubleSide
       }),
-      super: new THREE.MeshPhongMaterial({ color: 0x6a7370, specular: 0x232a2c, shininess: 28 }),
+      /* 相控阵板（第 125 轮）：小方块阵面纹理。 */
+      array: new THREE.MeshPhongMaterial({
+        color: 0xffffff, map: arrayTexture(), specular: 0x2a3438, shininess: 44
+      }),
+      /* 第 125 轮：上层建筑改贴外板纹理（taperGeo 现在带 uv） */
+      super: new THREE.MeshPhongMaterial({ color: 0xffffff, map: superTexture(), specular: 0x232a2c, shininess: 28 }),
       dark: new THREE.MeshPhongMaterial({ color: 0x252a2b, specular: 0x0d1011, shininess: 6 }),
       gun: new THREE.MeshPhongMaterial({ color: 0x7c8582, specular: 0x2b3234, shininess: 32 }),
       glowWarm: new THREE.MeshBasicMaterial({ color: 0xffb066 }),
@@ -656,7 +742,7 @@
     if (isCv) {
       const CV = [
         { side: -1, zFrac: -0.023, arc: { c: -U.rad(58), h: side } },   // 左舷前
-        { side: 1, zFrac: -0.058, arc: { c: U.rad(58), h: side } },     // 右舷前
+        { side: 1, zFrac: 0.060, arc: { c: U.rad(58), h: side } },      // 右舷中前（第 125 轮：原 -0.058 落在舰岛里）
         { side: -1, zFrac: 0.144, arc: { c: -U.rad(122), h: side } },   // 左舷后
         { side: 1, zFrac: 0.267, arc: { c: U.rad(122), h: side } }      // 右舷后
       ];
@@ -685,8 +771,16 @@
       pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
       pos.push(a[0], a[1], a[2], c[0], c[1], c[2], d[0], d[1], d[2]);
     }
+    /* 【第 125 轮】补 uv：每个面 0..1（配 superTexture 的 repeat 2×2） */
+    const uvs = [];
+    const qUV = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    for (let i = 0; i < faces.length; i++) {
+      uvs.push(qUV[0][0], qUV[0][1], qUV[1][0], qUV[1][1], qUV[2][0], qUV[2][1]);
+      uvs.push(qUV[0][0], qUV[0][1], qUV[2][0], qUV[2][1], qUV[3][0], qUV[3][1]);
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     g.computeVertexNormals();
     return g;
   }
@@ -732,8 +826,234 @@
     const g = new THREE.ExtrudeGeometry(s, { depth: 0.7, bevelEnabled: false });
     g.rotateX(-Math.PI / 2);
     g.computeVertexNormals();
+    /* 【第 125 轮】甲板标线改贴图：顶面 UV 直接按舰体局部 (x,z) 参数化。
+       carrierDeckTexture() 的 canvas 覆盖同一个外接矩形（XMIN..XMAX / ZMIN..ZMAX），
+       所以贴图上的白线坐标 = 甲板上的米数，不用再靠一堆 Box 去凑。 */
+    {
+      const XMIN = -(width * 0.5 + 8.5), XMAX = width * 0.5;
+      const ZMIN = -len * 0.49, ZMAX = len * 0.485;
+      const pos = g.attributes.position, uv = g.attributes.uv;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), z = pos.getZ(i);
+        uv.setXY(i, (x - XMIN) / (XMAX - XMIN), 1 - (z - ZMIN) / (ZMAX - ZMIN));
+      }
+      uv.needsUpdate = true;
+    }
     return g;
   }
+
+  /* ============================================================================
+   * 航母甲板标线贴图（第 125 轮）
+   *   用户："标线不要用模型去做，直接用贴图贴在甲板上"。
+   *   旧版用 InstancedMesh 的白色 Box 拼了 60 多条线：斜角甲板斜线 / 中线虚线 /
+   *   长直弹射轨互相压叠，在甲板收窄的两端还挂在船外。
+   *   现在全部画进 1024×4096 的 canvas：坐标与 deckGeometry() 同一套
+   *   （x、z 都是舰体局部），u/v 由 deckGeometry 的顶点写入。所有标线都先
+   *   clip 在甲板多边形里 —— 贴图只出现在甲板顶面上，不会再有任何"飘在
+   *   甲板外的白条"，也没有模型与甲板之间的 z-fighting。
+   * ========================================================================== */
+  let _cvDeckTex = null;
+  function carrierDeckTexture(L, W) {
+    if (_cvDeckTex) return _cvDeckTex;
+    const CW = 1024, CH = 4096;
+    const XMIN = -(W * 0.5 + 8.5), XMAX = W * 0.5;
+    const ZMIN = -L * 0.49, ZMAX = L * 0.485;
+    const cv = document.createElement('canvas');
+    cv.width = CW; cv.height = CH;
+    const g = cv.getContext('2d');
+    const PX = CW / (XMAX - XMIN), PZ = CH / (ZMAX - ZMIN);
+    const mx = x => (x - XMIN) * PX;
+    const mz = z => (z - ZMIN) * PZ;
+    let seed = 20261214;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+
+    /* ---- 底：防滑涂层 + 大块色差 + 噪点 ---- */
+    g.fillStyle = '#333c3e';
+    g.fillRect(0, 0, CW, CH);
+    {
+      const nt = document.createElement('canvas');
+      nt.width = nt.height = 128;
+      const ng = nt.getContext('2d');
+      const im = ng.createImageData(128, 128);
+      for (let i = 0; i < im.data.length; i += 4) {
+        const v = 90 + (rnd() * 150 | 0);
+        im.data[i] = v; im.data[i + 1] = v; im.data[i + 2] = v;
+        im.data[i + 3] = 10 + (rnd() * 26 | 0);
+      }
+      ng.putImageData(im, 0, 0);
+      g.fillStyle = g.createPattern(nt, 'repeat');
+      g.fillRect(0, 0, CW, CH);
+    }
+    for (let i = 0; i < 36; i++) {
+      const px = rnd() * CW, py = rnd() * CH, rr = 90 + rnd() * 280;
+      const gr = g.createRadialGradient(px, py, 0, px, py, rr);
+      const dark = rnd() < 0.58;
+      gr.addColorStop(0, dark ? 'rgba(0,0,0,0.13)' : 'rgba(255,255,255,0.06)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr;
+      g.fillRect(px - rr, py - rr, rr * 2, rr * 2);
+    }
+
+    /* ---- 甲板轮廓（与 deckGeometry 的 shape 控制点完全一致） ---- */
+    const OUT = [
+      [0, -L * 0.49], [W * 0.5 * 0.56, -L * 0.46], [W * 0.5, -L * 0.29],
+      [W * 0.5, L * 0.485], [-W * 0.5 * 0.90, L * 0.485],
+      [-(W * 0.5 + 8.5), L * 0.17], [-(W * 0.5 + 0.5), -L * 0.05],
+      [-W * 0.5 * 0.60, -L * 0.35]
+    ];
+    g.save();
+    g.beginPath();
+    OUT.forEach((p, i) => { if (i) g.lineTo(mx(p[0]), mz(p[1])); else g.moveTo(mx(p[0]), mz(p[1])); });
+    g.closePath();
+    g.clip();
+
+    /* 甲板板缝（细暗线 / 横缝与纵缝） */
+    g.strokeStyle = 'rgba(0,0,0,0.17)'; g.lineWidth = 1.2;
+    for (let z = -L * 0.45; z < L * 0.47; z += L * 0.042) {
+      g.beginPath(); g.moveTo(0, mz(z)); g.lineTo(CW, mz(z)); g.stroke();
+    }
+    g.strokeStyle = 'rgba(0,0,0,0.11)';
+    for (let x = XMIN + 5; x < XMAX; x += 7.6) {
+      g.beginPath(); g.moveTo(mx(x), 0); g.lineTo(mx(x), CH); g.stroke();
+    }
+
+    /* ---- 斜角着舰区：中线 x(z)，从舰艉（+z）斜向舰艏 ---- */
+    const LHW = 9.5, LZ0 = 100, LZ1 = -150;
+    const lc = z => -27 + (z - 40) * -0.075;
+
+    /* 轮胎擦痕：沿斜角中线，落在着舰区内 */
+    g.save();
+    g.lineCap = 'round';
+    for (let i = 0; i < 30; i++) {
+      const z0 = 95 - rnd() * 230;
+      const len = 18 + rnd() * 70;
+      const off = (rnd() - 0.5) * 15;
+      const x0 = lc(z0) + off, x1 = lc(z0 - len) + off + (rnd() - 0.5) * 2;
+      g.strokeStyle = 'rgba(8,10,10,' + (0.05 + rnd() * 0.10).toFixed(3) + ')';
+      g.lineWidth = (0.25 + rnd() * 0.75) * PX;
+      g.beginPath(); g.moveTo(mx(x0), mz(z0)); g.lineTo(mx(x1), mz(z0 - len)); g.stroke();
+    }
+    g.restore();
+
+    /* ---- 弹射轨槽：两条平行的暗轨（低对比度，读作甲板开槽） ----
+       两条轨的分道 x 与 18-sea 的 catX / catXPlayer（−22 / −11）严格一致。
+       轨尾在自己那道还没出甲板轮廓的位置收住（−150 / −175）。 */
+    for (const ln of [[-22, -150], [-11, -175]]) {
+      const lane = ln[0], zEnd = ln[1];
+      for (const dx of [-0.75, 0.75]) {
+        g.strokeStyle = 'rgba(9,12,13,0.40)'; g.lineWidth = 0.34 * PX;
+        g.beginPath(); g.moveTo(mx(lane + dx), mz(129)); g.lineTo(mx(lane + dx), mz(zEnd)); g.stroke();
+        g.strokeStyle = 'rgba(190,200,198,0.15)'; g.lineWidth = 0.12 * PX;
+        g.beginPath(); g.moveTo(mx(lane + dx + 0.26), mz(129)); g.lineTo(mx(lane + dx + 0.26), mz(zEnd)); g.stroke();
+      }
+      g.strokeStyle = 'rgba(228,232,226,0.72)'; g.lineWidth = 0.3 * PX;
+      g.strokeRect(mx(lane - 1.4), mz(125), 2.8 * PX, 6 * PZ);
+    }
+
+    /* ---- 斜角甲板的两条边线 + 中线虚线 ---- */
+    const WHT = 'rgba(228,233,228,';
+    g.strokeStyle = WHT + '0.93)'; g.lineWidth = 0.72 * PX;
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(mx(lc(LZ0) + s * LHW), mz(LZ0));
+      g.lineTo(mx(lc(LZ1) + s * LHW), mz(LZ1));
+      g.stroke();
+    }
+    g.lineWidth = 0.6 * PX; g.strokeStyle = WHT + '0.86)';
+    for (let z = LZ0 - 6; z > LZ1 + 10; z -= 20) {
+      const z2 = Math.max(LZ1 + 4, z - 12);
+      g.beginPath(); g.moveTo(mx(lc(z)), mz(z)); g.lineTo(mx(lc(z2)), mz(z2)); g.stroke();
+    }
+    /* 接舰区的"钢琴键"（中线两侧各 4 条粗白块） */
+    for (const s of [-1, 1]) {
+      for (let k = 0; k < 4; k++) {
+        const za = 82 - k * 4.2, zb = za - 2.6;
+        g.fillStyle = WHT + '0.85)';
+        g.beginPath();
+        g.moveTo(mx(lc(za) + s * 2.5), mz(za));
+        g.lineTo(mx(lc(za) + s * 3.8), mz(za));
+        g.lineTo(mx(lc(zb) + s * 3.8), mz(zb));
+        g.lineTo(mx(lc(zb) + s * 2.5), mz(zb));
+        g.closePath(); g.fill();
+      }
+    }
+    /* 三条拦阻索（横贯着舰区）+ 两端滑车圆盘 */
+    for (const wz of [142, 124, 106]) {
+      const x0 = lc(wz) - LHW - 0.4, x1 = lc(wz) + LHW + 0.4;
+      g.strokeStyle = 'rgba(14,17,18,0.92)'; g.lineWidth = 0.5 * PX;
+      g.beginPath(); g.moveTo(mx(x0), mz(wz)); g.lineTo(mx(x1), mz(wz)); g.stroke();
+      g.strokeStyle = 'rgba(210,220,215,0.30)'; g.lineWidth = 0.12 * PX;
+      g.beginPath(); g.moveTo(mx(x0), mz(wz - 0.42)); g.lineTo(mx(x1), mz(wz - 0.42)); g.stroke();
+      for (const xx of [x0, x1]) {
+        g.fillStyle = 'rgba(215,222,216,0.8)';
+        g.beginPath(); g.arc(mx(xx), mz(wz), 1.0 * PX, 0, Math.PI * 2); g.fill();
+      }
+    }
+
+    /* ---- 舰体中线虚线（x=0，与斜角着舰区不交叠：最右缘也 < −3） ---- */
+    g.lineWidth = 0.46 * PX;
+    g.strokeStyle = WHT + '0.58)';
+    for (let z = 170; z > -172; z -= 17) {
+      g.beginPath(); g.moveTo(mx(0), mz(z)); g.lineTo(mx(0), mz(Math.max(-176, z - 10))); g.stroke();
+    }
+
+    /* ---- 右舷停机位（6 个，岛后到舰艉；黄框 + 四角标线） ---- */
+    for (let i = 0; i < 6; i++) {
+      const zc = 25 + i * 23, hz = 8.5, xc = 27, hw = 7;
+      g.strokeStyle = 'rgba(221,178,62,0.80)'; g.lineWidth = 0.32 * PX;
+      g.strokeRect(mx(xc - hw), mz(zc - hz), hw * 2 * PX, hz * 2 * PZ);
+      g.fillStyle = 'rgba(221,178,62,0.80)';
+      for (const sx of [-1, 1]) {
+        g.fillRect(mx(xc + sx * (hw - 0.9)) - 0.4 * PX, mz(zc - 1.6), 0.8 * PX, 3.2 * PZ);
+      }
+    }
+
+    /* ---- 两部舷侧升降机的黄色虚线框 ---- */
+    g.save();
+    g.setLineDash([2.0 * PX, 1.5 * PX]);
+    g.lineWidth = 0.42 * PX;
+    g.strokeStyle = 'rgba(221,178,62,0.72)';
+    g.strokeRect(mx(W * 0.50 - 20), mz(-L * 0.235 - 12.5), 20 * PX, 25 * PZ);
+    g.strokeRect(mx(-(W * 0.50 - 10) - 10), mz(L * 0.275 - 12.5), 20 * PX, 25 * PZ);
+    g.restore();
+
+    /* ---- JBD 尾流危险区：两块黄黑斜纹矩形（在挡板后方） ---- */
+    for (const lane of [-22, -11]) {
+      const x0 = lane - 5.0, x1 = lane + 5.0, za = 155, zb = 165;
+      g.save();
+      g.beginPath();
+      g.rect(mx(x0), mz(za), (x1 - x0) * PX, (zb - za) * PZ);
+      g.clip();
+      g.fillStyle = 'rgba(221,178,62,0.20)';
+      g.fillRect(mx(x0), mz(za), (x1 - x0) * PX, (zb - za) * PZ);
+      g.strokeStyle = 'rgba(221,178,62,0.68)'; g.lineWidth = 0.55 * PX;
+      for (let x = x0 - (zb - za); x < x1 + 2; x += 2.1) {
+        g.beginPath();
+        g.moveTo(mx(x), mz(zb));
+        g.lineTo(mx(x + (zb - za)), mz(za));
+        g.stroke();
+      }
+      g.restore();
+    }
+
+    /* ---- 舰艏甲板的大号舷号「18」 ---- */
+    g.save();
+    g.fillStyle = WHT + '0.90)';
+    g.font = '900 ' + Math.round(16 * PZ) + 'px Arial, "Microsoft YaHei", sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('18', mx(13), mz(-152));
+    g.restore();
+
+    g.restore();                 /* 结束 clip */
+
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    t.anisotropy = 8;
+    t.needsUpdate = true;
+    _cvDeckTex = t;
+    return t;
+  }
+
 
   /* 甲板标线批量绘制：一个 InstancedMesh 画完所有线段（1 次 draw call）。
      航母甲板上要画的东西太多（跑道边线、中线虚线、着舰区、停机位、
@@ -1086,10 +1406,20 @@
       for (let i = 0; i < admN; i++) {
         const row = Math.floor(i / 2);
         const sx = isCv ? 1 : ((i % 2 === 0) ? -1 : 1);
-        const ax = isCv ? deckW * 0.44 : sx * this.beam * 0.42;
+        let ax = isCv ? deckW * 0.44 : sx * this.beam * 0.42;
+        let az = -this.len * (0.30 - row * 0.08);
+        if (isCv) {
+          /* 【第 125 轮】旧循环在航母上把 i=0/1 放到同一坐标（两个箱子完全重叠），
+             i=2 又正好坐在右舷升降机上。改成 3 个互不重叠、且都在甲板轮廓内的位置：
+             右舷前 / 右舷岛后 / 艏部右侧（舰艏收窄段以内）。 */
+          if (i === 0) { ax = deckW * 0.44; az = -this.len * 0.30; }
+          else if (i === 1) { ax = deckW * 0.44; az = -this.len * 0.19; }
+          else if (i === 2) { ax = deckW * 0.335; az = -this.len * 0.37; }
+          else { ax = deckW * 0.44; az = -this.len * (0.30 + (i - 2) * 0.05); }
+        }
         const box = new THREE.Mesh(new THREE.BoxGeometry(6, 2.4, 8.5), M2.gun);
-        box.position.set(ax, this.deckY + 1.2,
-          -this.len * (0.30 - row * 0.08));
+        box.position.set(ax, this.deckY + 1.2, az);
+        box.name = 'admLauncher';
         g.add(box);
       }
 
@@ -1148,8 +1478,10 @@
         g.add(sg);
         if (isCv) {
           /* 炮位平台：贴在甲板面上的一小块加高板（不再需要舷外托板） */
-          const pad = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.7, 7.5), M2.gun);
-          pad.position.set(cx, this.deckY + 0.35, cz);
+          const pad = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.9, 7.5), M2.gun);
+          /* 第 125 轮：台面顶正好 = 近防炮底座底面（deckY+0.9）。旧 0.7 高留了 0.2m 缝，
+             接触审计把 4 座近防炮全判成悬空。 */
+          pad.position.set(cx, this.deckY + 0.45, cz);
           g.add(pad);
         } else if (Math.abs(cx) > deckW * 0.5) {
           this._sponsonAt(g, hullMat, cx, mountY, cz, 12);
@@ -1183,8 +1515,12 @@
       l2p.position.set(0, this.deckY + 0.25, this.len * 0.475);
       g.add(l2p);
       if (this.isAlly) {
+        /* 【第 125 轮】旧坐标 (0, topY−1, −0.10L) 是甲板中线正上方悬着的一颗孤球
+           —— 360° 接触审计判为悬空件。现在挂在舰岛桅杆顶端（_buildCarrier 给出）。 */
+        const bp = this._beacon || { x: 0, y: this.topY - 1, z: -this.len * 0.10 };
         const l3 = new THREE.Mesh(new THREE.SphereGeometry(0.8, 6, 5), M2.glowBlue);
-        l3.position.set(0, this.topY - 1, -this.len * 0.10);
+        l3.position.set(bp.x, bp.y, bp.z);
+        l3.name = 'allyBeacon';
         g.add(l3);
       }
     }
@@ -1200,10 +1536,6 @@
          构件全部是程序化几何，不引入任何贴图。 */
     _buildCarrier(g, M2, deckW, hullMat) {
       const L = this.len, W = deckW, DY = this.deckY + 0.36;
-      /* 舰岛中心（右舷）。⚠ 这个系数直接决定"弹射道会不会撞舰岛"：
-         甲板半宽 46.3，右弹射道在 x=+14、机身半翼展约 5.5（扫到 19.5），
-         飞控室外飘舱的内缘 = xIsl − 11 − 3，必须 > 19.5。
-         0.385 × 92.6 ≈ 35.6 ⇒ 内缘 21.6，留 2 m 净空。 */
       const xIsl = W * 0.40;
       const add = (geo, mat, x, y, z) => {
         const m = new THREE.Mesh(geo, mat);
@@ -1211,199 +1543,211 @@
         g.add(m);
         return m;
       };
+      const tag = (m, name) => { m.name = name; return m; };
 
-      /* ---------------- 甲板标线（1 次 draw call） ---------------- */
-      const marks = [];
-      /* 中线虚线：从舰艉一直到舰艏 */
-      const z0 = -L * 0.44, z1 = L * 0.42;
-      const segL = L * 0.030, segGap = L * 0.024;
-      for (let z = z0; z < z1; z += segL + segGap) {
-        marks.push({ x: 0, z: z + segL * 0.5, w: 1.1, l: segL });
+      /* ---------------- 甲板标线 → 贴图（第 125 轮） ----------------
+         旧版用 InstancedMesh 白条浮在甲板上：斜角着舰区 / 中线虚线 / 弹射轨
+         在甲板收窄处互相压叠，还有一截直接挂到船体外面（用户取证）。
+         现在所有标线都画进 1024×4096 的程序贴图 carrierDeckTexture()，
+         由 deckGeometry() 的 UV 贴在甲板顶面 —— 只出现在甲板多边形内，
+         不再有任何凸出的模型，也不会和甲板 z-fighting。 */
+      if (!M2.deckCvDS.map) {
+        M2.deckCvDS.map = carrierDeckTexture(L, W);
+        M2.deckCvDS.color.setHex(0xffffff);
+        M2.deckCvDS.needsUpdate = true;
       }
-      /* 两条弹射轨道：与 18-sea._updateCat 的行程（+0.30L → −0.47L）对齐。
-         ⚠ 长度只画到 −0.32L：再往舰艏甲板宽度已经收窄到 ±10 以内，
-           固定 x=±9 的直线会直接挂到船体外面（取证图里舰艏像插了几根白签）。 */
-      for (const sx of [-1, 1]) {
-        marks.push({ x: sx < 0 ? -22 : -11, z: -L * 0.022, w: 2.6, l: L * 0.64 });
-        /* 轨道末端的 V 形箭头（指向舰艏） */
-        for (const dir of [-1, 1]) {
-          marks.push({
-            x: (sx < 0 ? -22 : -11) + dir * 4.2, z: -L * 0.345, w: 1.6, l: 9.0,
-            rot: dir * 0.62
-          });
+
+      /* ---------------- 右舷舰岛（第 125 轮重做） ----------------
+         每一层的底面 = 上一层的顶面（y0 连续）；taperGeo 顶面四周各收 0.6m，
+         逐层 0.34m 高的深色檐口。所有附件（窗、相控阵、烟囱、卫通球、鞭天线）
+         都从**所属那一层的斜面公式**取位置：不会再出现"改了层高、旧坐标
+         忘了改"而悬空的窗带 / 相控阵 / 烟囱 / 鞭天线。 */
+      const TIERS = [
+        // [底宽, 底深, z 中心, 层高, 底高]
+        [18.0, 80.0, -36.0, 6.0, 0.0],
+        [16.8, 70.0, -39.0, 8.0, 6.0],
+        [15.6, 60.0, -36.0, 10.0, 14.0],
+        [14.0, 48.0, -33.0, 10.0, 24.0],
+        [12.4, 36.0, -29.0, 8.0, 34.0],
+        [9.6, 24.0, -25.0, 6.0, 42.0]
+      ];
+      const TP = 0.6;
+      const tiers = TIERS.map(t => ({
+        w: t[0], d: t[1], zc: t[2], h: t[3], y0: t[4], top: t[4] + t[3],
+        wt: t[0] - TP, dt: t[1] - TP
+      }));
+      const halfWAt = (k, y) => {
+        const t = tiers[k], u = U.clamp01((y - t.y0) / t.h);
+        return (t.w + (t.wt - t.w) * u) * 0.5;
+      };
+      const frontZAt = (k, y) => {
+        const t = tiers[k], u = U.clamp01((y - t.y0) / t.h);
+        return t.zc - (t.d + (t.dt - t.d) * u) * 0.5;
+      };
+      const backZAt = (k, y) => {
+        const t = tiers[k], u = U.clamp01((y - t.y0) / t.h);
+        return t.zc + (t.d + (t.dt - t.d) * u) * 0.5;
+      };
+      for (let i = 0; i < tiers.length; i++) {
+        const t = tiers[i];
+        tag(add(taperGeo(t.w, t.wt, t.h, t.d, t.dt), M2.super, xIsl, DY + t.y0, t.zc), 'islTier' + i);
+        tag(add(new THREE.BoxGeometry(t.wt + 0.5, 0.34, t.dt + 0.5), M2.dark,
+          xIsl, DY + t.top - 0.17, t.zc), 'islLedge' + i);
+      }
+
+      /* 舰桥窗带（第 4 层，朝舰艏那一面）：深色窗框底 + 9 扇玻璃 */
+      {
+        const k = 4, y = 37.6;
+        const zf = frontZAt(k, y);
+        tag(add(new THREE.BoxGeometry(tiers[k].wt - 1.6, 2.2, 0.26), M2.dark,
+          xIsl, DY + y, zf + 0.03), 'bridgeBand');
+        const n = 9, span = 8.8;
+        for (let i = 0; i < n; i++) {
+          const wx = xIsl + (i - (n - 1) / 2) * (span / (n - 1));
+          tag(add(new THREE.BoxGeometry(0.78, 1.28, 0.16), M2.glass,
+            wx, DY + y, zf - 0.085), 'bridgeWin' + i);
         }
       }
-      /* 斜角甲板（左舷斜出）：着舰区两条边线 + 中线虚线 + 拦阻索。
-         ⚠ 参数与 deckGeometry 的左舷外伸段是配套的：
-           舰艉端靠左（外伸段），舰艏端收回中线附近。 */
-      const ANG = 0.15;                         // ≈ 8.6°
-      const ax = -W * 0.16, az = L * 0.10;
-      for (const sx of [-1, 1]) {
-        marks.push({ x: ax + sx * 9, z: az, w: 1.6, l: L * 0.60, rot: ANG });
-      }
-      const dSeg = L * 0.022, dGap = L * 0.020;
-      for (let i = 0; i < 14; i++) {
-        const t = (i - 6.5) * (dSeg + dGap);
-        marks.push({
-          x: ax + Math.sin(ANG) * t, z: az + Math.cos(ANG) * t,
-          w: 1.0, l: dSeg, rot: ANG
-        });
-      }
-      /* 三条拦阻索（横贯着舰区） */
-      for (let i = 0; i < 3; i++) {
-        const z = L * (0.30 - i * 0.042);
-        marks.push({
-          x: ax + Math.sin(ANG) * (z - az), z: z,
-          w: 20, l: 1.0, rot: ANG
-        });
-      }
-      /* 甲板边缘不画白线：真实航母甲板边缘只有边缘灯，没有连续白边；
-         而且轮廓在舰艏收窄，固定 x 的长直线一定会跑到甲板外面
-         （取证图里两侧各挂一条白线，像两把长刀）。 */
-      /* 停机位（**右舷**后侧 10 个，白色小方块）。
-         ⚠ 第 52 轮两条弹射道都搬到左舷半幅（−22 / −11），停机位必须换到
-         右舷，否则一排"停机格"会压在弹射轨道上。 */
-      for (let i = 0; i < 10; i++) {
-        marks.push({
-          x: W * 0.30, z: L * (0.08 + i * 0.040), w: 6.0, l: 8.4
-        });
-      }
-      /* 【第 56 轮】标线收进甲板多边形。
-         ⚠ 甲板是**多边形**：舰艏收到 ±25 m、左舷斜角段外伸到 W/2+8.5、
-         艉段右舷也在收。固定 x 的长线（跑道边线、着舰区、停机格）在两端
-         一定会跑到甲板外面 —— 玩家看到的就是"甲板上空飘着白色小方块"。
-         这里逐条按 `deckEdgesAt` 校验：中心线夹回安全区、超宽就收窄、
-         整条都出界的（`hi2 < lo2`）直接丢掉。 */
-      (function clampMarks() {
-        const W2 = W * 0.5, L2 = L * 0.5, pad = 1.6;
-        const safe = [];
-        for (let i = 0; i < marks.length; i++) {
-          const m = marks[i];
-          const hw = (m.w || 1) * 0.5, hl = (m.l || 1) * 0.5;
-          const e0 = deckEdgesAt(m.z, W2, L2);
-          const e1 = deckEdgesAt(m.z - hl, W2, L2);
-          const e2 = deckEdgesAt(m.z + hl, W2, L2);
-          const lo = Math.max(e0.p, e1.p, e2.p) + hw + pad;
-          const hi = Math.min(e0.s, e1.s, e2.s) - hw - pad;
-          if (hi <= lo) continue;                    // 整条在甲板外：丢掉
-          m.x = Math.max(lo, Math.min(hi, m.x || 0));
-          m.w = Math.min(m.w, hi - lo);
-          safe.push(m);
+      /* 舰桥右舷侧窗带（12 扇） */
+      {
+        const y = 38.2, xr = xIsl + halfWAt(4, y);
+        for (let i = 0; i < 12; i++) {
+          tag(add(new THREE.BoxGeometry(0.16, 1.0, 1.75), M2.glass,
+            xr, DY + y, -29.0 + (i - 5.5) * 2.55), 'bridgeSideWin' + i);
         }
-        marks.length = 0;
-        for (let i = 0; i < safe.length; i++) marks.push(safe[i]);
-      })();
-      addDeckMarkings(g, M2.markLine, DY, marks);
-
-      /* ---------------- 右舷舰岛 ---------------- */
-      add(new THREE.BoxGeometry(17, 28, 82), M2.super, xIsl, DY + 14, -L * 0.08);
-      add(new THREE.BoxGeometry(13.5, 13, 47), M2.super, xIsl, DY + 34, -L * 0.07);
-      /* 舰桥窗带（深色横条，前后各一条） */
-      add(new THREE.BoxGeometry(13.7, 2.2, 44), M2.dark, xIsl, DY + 37.4, -L * 0.07);
-      /* 飞行控制室外飘（塔身朝甲板一侧探出一截） */
-      add(new THREE.BoxGeometry(6.0, 4.2, 22), M2.super, xIsl - 11.0, DY + 32, -L * 0.13);
-      add(new THREE.BoxGeometry(6.2, 0.8, 18), M2.dark, xIsl - 11.0, DY + 34.0, -L * 0.13);
-      /* 相控阵：塔身四面各一块斜置板（读作"宙斯盾"） */
-      for (const sz of [-1, 1]) {
+      }
+      /* 第 2 / 3 层舷侧的小窗（少而小，读作舱室舷窗） */
+      for (const spec of [[2, 20.5, 8, -36, 4.4], [3, 29.5, 7, -33, 4.2]]) {
+        const k = spec[0], y = spec[1], n = spec[2], zc = spec[3], step = spec[4];
+        const xr = xIsl + halfWAt(k, y);
+        for (let i = 0; i < n; i++) {
+          add(new THREE.BoxGeometry(0.14, 0.8, 1.3), M2.glass, xr, DY + y, zc + (i - (n - 1) / 2) * step);
+        }
+      }
+      /* 四面相控阵（第 2 层四壁） */
+      {
+        const k = 2, y = 19.6;
+        const hw = halfWAt(k, y), zf = frontZAt(k, y), zb = backZAt(k, y);
+        for (const dz of [-17.5, 17.5]) {
+          for (const sx of [-1, 1]) {
+            tag(add(new THREE.BoxGeometry(0.5, 7.4, 7.4), M2.array,
+              xIsl + sx * (hw - 0.05), DY + y, tiers[k].zc + dz), 'phasedArray');
+          }
+        }
+        tag(add(new THREE.BoxGeometry(7.4, 7.4, 0.5), M2.array, xIsl, DY + y, zf + 0.05), 'phasedArrayF');
+        tag(add(new THREE.BoxGeometry(7.4, 7.4, 0.5), M2.array, xIsl, DY + y, zb - 0.05), 'phasedArrayB');
+      }
+      /* 飞行控制室外挑舱（第 4 层朝甲板一侧：外挑 2.3m、内嵌 3.3m） */
+      {
+        const k = 4, y = 37.2;
+        const xl = xIsl - halfWAt(k, y);
+        const bx = xl + 0.5;
+        tag(add(new THREE.BoxGeometry(5.6, 3.6, 14), M2.super, bx, DY + y, -27), 'flyCtrlBooth');
+        tag(add(new THREE.BoxGeometry(5.7, 1.7, 0.18), M2.glass, bx, DY + y + 0.35, -34.05), 'flyCtrlGlassF');
+        tag(add(new THREE.BoxGeometry(0.18, 1.5, 12.6), M2.glass, bx - 2.8, DY + y + 0.35, -27), 'flyCtrlGlassL');
+        tag(add(new THREE.BoxGeometry(5.8, 0.34, 14.3), M2.dark, bx, DY + y + 1.65, -27), 'flyCtrlRoof');
+      }
+      /* 一体式综合桅杆（顶层屋顶 y = DY+48 起） */
+      {
+        const MZ = -25;
+        tag(add(new THREE.CylinderGeometry(1.9, 3.6, 9, 8), M2.super, xIsl, DY + 52.5, MZ), 'mastBase');
+        tag(add(new THREE.BoxGeometry(5.2, 2.4, 5.2), M2.super, xIsl, DY + 58.2, MZ), 'mastRadarRoom');
+        tag(add(new THREE.CylinderGeometry(0.45, 0.9, 12, 8), M2.dark, xIsl, DY + 65.4, MZ), 'mastPole');
+        tag(add(new THREE.BoxGeometry(9.6, 0.5, 1.2), M2.gun, xIsl, DY + 68.2, MZ), 'mastYard');
         for (const sx of [-1, 1]) {
-          const p = add(new THREE.BoxGeometry(1.2, 8.3, 8.3), M2.gun,
-            xIsl + sx * 8.7, DY + 24.0, -L * 0.08 + sz * 18);
-          p.rotation.y = sx * 0.25;
+          add(new THREE.BoxGeometry(0.32, 1.0, 0.32), M2.dark, xIsl + sx * 4.5, DY + 68.9, MZ);
         }
+        const r1 = add(new THREE.BoxGeometry(8.4, 2.2, 0.3), M2.gun, xIsl, DY + 63.6, MZ + 0.55);
+        r1.rotation.y = 0.35; r1.name = 'rotRadar';
+        const r2 = add(new THREE.BoxGeometry(3.6, 1.0, 0.22), M2.gun, xIsl, DY + 66.2, MZ - 0.5);
+        r2.rotation.y = -0.5; r2.name = 'rotRadar2';
+        /* 顶层屋顶的鞭状天线 ×4（底面正好落在屋顶） */
+        for (const d of [[-4.1, -9.6], [4.1, -9.6], [-4.1, 9.6], [4.1, 9.6]]) {
+          const ant = add(new THREE.CylinderGeometry(0.045, 0.11, 9, 4), M2.dark,
+            xIsl + d[0], DY + 48 + 4.5, MZ + d[1]);
+          ant.rotation.z = -d[0] * 0.006;
+          ant.name = 'whipAnt';
+        }
+        /* 卫通球 ×3（球底嵌入屋顶 0.18m，不是飘着的气球） */
+        for (const d of [[-2.6, -8.4, 1.5], [2.6, -8.4, 1.35], [0, 9.2, 1.55]]) {
+          tag(add(new THREE.SphereGeometry(d[2], 12, 8), M2.glowWhite,
+            xIsl + d[0], DY + 48 + d[2] - 0.18, MZ + d[1]), 'satcom');
+        }
+        this._beacon = { x: xIsl, y: DY + 72.1, z: MZ };
       }
-      /* 桅杆 / 旋转雷达 / 卫通球（球要小、要有支架，否则像浮在空中的气球） */
-      add(new THREE.CylinderGeometry(1.1, 2.0, 22, 6), M2.dark, xIsl, DY + 51, -L * 0.07);
-      add(new THREE.BoxGeometry(13, 0.9, 2.3), M2.gun, xIsl, DY + 63, -L * 0.07);
-      add(new THREE.CylinderGeometry(0.4, 0.4, 4.2, 6), M2.dark,
-        xIsl, DY + 43.5, -L * 0.07 + 11);
-      add(new THREE.SphereGeometry(2.3, 10, 8), M2.glowWhite,
-        xIsl, DY + 46.2, -L * 0.07 + 11);
-      /* 双烟囱（嵌在塔身后段，不要立成两个大桶） */
-      for (let i = 0; i < 2; i++) {
-        const f = add(new THREE.CylinderGeometry(3.5, 4.2, 12, 8), M2.dark,
-          xIsl, DY + 24, L * 0.005 + i * 17);
-        f.rotation.x = -0.08;
+      /* 双烟囱：坐在第 0 层后段露出的屋顶（y=DY+6）上，贴着第 1 层后壁 */
+      for (const f of [[-4.2, 9.4], [4.0, 10.2]]) {
+        tag(add(taperGeo(5.0, 4.4, f[1], 6.4, 5.8), M2.dark, xIsl + f[0], DY + 6.0, -0.8), 'exhaust');
+        add(new THREE.BoxGeometry(4.0, 0.26, 5.2), M2.super, xIsl + f[0], DY + 6.0 + f[1] + 0.08, -0.8);
       }
-      /* 舰岛外侧的舷号块（白底，不做文字） */
-      add(new THREE.BoxGeometry(0.6, 5.4, 12), M2.glowWhite, xIsl + 8.9, DY + 12, -L * 0.16);
+      add(new THREE.BoxGeometry(12.6, 1.6, 3.4), M2.super, xIsl, DY + 6.8, -2.4);
+      /* 舰岛侧面的舷号「18」（第 1 层右舷墙 y=10 处） */
+      {
+        const cv = document.createElement('canvas');
+        cv.width = 256; cv.height = 128;
+        const g2 = cv.getContext('2d');
+        g2.fillStyle = '#dfe6e6';
+        g2.font = 'bold 108px sans-serif';
+        g2.textAlign = 'center'; g2.textBaseline = 'middle';
+        g2.fillText('18', 128, 68);
+        const numTex = new THREE.CanvasTexture(cv);
+        const numMat = new THREE.MeshBasicMaterial({ map: numTex, color: 0xc9d4d3, transparent: true, alphaTest: 0.12 });
+        const y = 10.0, xr = xIsl + halfWAt(1, y);
+        add(new THREE.BoxGeometry(0.22, 5.0, 10.0), M2.super, xr - 0.06, DY + y, -58).name = 'hullNumberBacking';
+        const np = add(new THREE.PlaneGeometry(9.6, 4.8), numMat, xr + 0.13, DY + y, -58);
+        np.rotation.y = Math.PI / 2;
+        np.name = 'hullNumber18';
+      }
+      /* 小瞭望台：第 1 层屋顶靠后（底面 = 屋顶 DY+14） */
+      {
+        add(new THREE.CylinderGeometry(1.5, 1.8, 6, 8), M2.dark, xIsl + 7.0, DY + 17, -10).name = 'lookout';
+        add(new THREE.SphereGeometry(1.9, 10, 8), M2.glass, xIsl + 7.0, DY + 21.0, -10).name = 'lookoutDome';
+      }
 
-      /* ---------------- 舷侧升降机 ----------------
-         【第 56 轮】内收 10 m：本作的舰体只有 52 m 宽（甲板 92.6），
-         升降机悬在 x=±46 m 处时下面**什么都没有**，观感就是两块浮空平板。
-         现在平台内缘落在甲板面上、外缘与甲板边齐平，读作"甲板边上的升降平台"。 */
-      const liftR = add(new THREE.BoxGeometry(20, 1.2, 25), M2.deck,
-        W * 0.50 - 10, DY - 0.15, -L * 0.235);
-      const liftL = add(new THREE.BoxGeometry(20, 1.2, 25), M2.deck,
-        -(W * 0.50 - 10), DY - 0.15, L * 0.275);
-      /* 升降机边缘的黄色警示条（视觉上把"平台"与"甲板"分开） */
-      for (const [o, ex] of [[liftR, 1], [liftL, -1]]) {
+      /* ---------------- 升降机 ---------------- */
+      const liftR = add(new THREE.BoxGeometry(20, 1.2, 25), M2.deck, W * 0.50 - 10, DY - 0.15, -L * 0.235);
+      const liftL = add(new THREE.BoxGeometry(20, 1.2, 25), M2.deck, -(W * 0.50 - 10), DY - 0.15, L * 0.275);
+      liftR.name = 'liftR'; liftL.name = 'liftL';
+      for (const o of [[liftR, 1], [liftL, -1]]) {
         add(new THREE.BoxGeometry(0.9, 0.16, 25), M2.glowWarm,
-          o.position.x + ex * 9.8, DY + 0.02, o.position.z);
+          o[0].position.x + o[1] * 9.8, DY + 0.48, o[0].position.z).name = 'liftTrim';
       }
 
       /* ---------------- 弹射位喷流挡板（JBD） ----------------
-         ⚠ 位置必须在弹射位（+0.30L）**后方**：飞机朝 −Z 飞，尾喷口对着
-           舰艉，挡板在尾部升起。旧版画在飞机前方，第一人称看着像要撞墙。 */
+         两条弹射道只差 11m，旧挡板宽 14m → 两块板互相插进 3m。
+         宽度收到 10.4m（板间留 0.6m 缝），铰链 / 加强筋同比收。 */
       for (const laneX of [-22, -11]) {
-        /* 【第 120 轮】朝向修正：旧版 rotation.x = −0.42 → 顶缘朝 **−Z（舰艏/
-           飞机）** 倾，等于挡板往飞机头上盖。真机的 JBD 是绕**舰艉侧**铰链抬起，
-           顶缘朝 +Z（舰艉）后倾，把喷流"兜"起来往上拐。改成 +0.42。
-           顺手补：铰链横梁 + 两条加强筋，不再是一块光板。 */
-        const j = add(new THREE.BoxGeometry(14, 9.5, 1.0), M2.gun,
-          laneX, DY + 4.4, L * 0.352);
-        j.rotation.x = 0.42;
-        add(new THREE.BoxGeometry(15, 0.5, 1.4), M2.dark, laneX, DY + 0.25, L * 0.352 + 1.4);
-        for (const ox of [-4.6, 4.6]) {
-          const rib = add(new THREE.BoxGeometry(0.6, 9.0, 1.3), M2.dark,
-            laneX + ox, DY + 4.4, L * 0.352 - 0.1);
+        const j = add(new THREE.BoxGeometry(10.4, 9.5, 1.0), M2.gun, laneX, DY + 4.4, L * 0.352);
+        j.rotation.x = 0.42; j.name = 'jbd';
+        add(new THREE.BoxGeometry(11.2, 0.5, 1.4), M2.dark, laneX, DY + 0.25, L * 0.352 + 1.4);
+        for (const ox of [-3.2, 3.2]) {
+          const rib = add(new THREE.BoxGeometry(0.5, 9.0, 1.3), M2.dark, laneX + ox, DY + 4.4, L * 0.352 - 0.1);
           rib.rotation.x = 0.42;
         }
       }
 
       /* ---------------- 舰艏 / 舰艉细节 ---------------- */
-      /* 球鼻艏（水下） */
-      const bulb = add(new THREE.SphereGeometry(this.beam * 0.14, 10, 8),
-        hullMat || M2.hull, 0, -this.draft * 0.55, -L * 0.475);
+      const bulb = add(new THREE.SphereGeometry(this.beam * 0.14, 10, 8), hullMat || M2.hull, 0, -this.draft * 0.55, -L * 0.475);
       bulb.scale.set(1, 1.15, 2.4);
-      /* 锚（左右各一个，球鼻艏两侧） */
+      /* 【第 125 轮】旧锚位 x=±beam*0.30=±15.6、z=−0.44L：该处舰体半宽只有 8 m，
+         锚已经悬在舷外 7 m 的空中（360° 审计）。移到 z=−0.40L，半宽内 0.18*beam。 */
       for (const sx of [-1, 1]) {
-        add(new THREE.BoxGeometry(1.6, 4.4, 1.6), M2.dark,
-          sx * this.beam * 0.30, -this.draft * 0.25, -L * 0.44);
+        add(new THREE.BoxGeometry(1.6, 4.4, 1.6), M2.dark, sx * this.beam * 0.18, -this.draft * 0.25, -L * 0.40);
       }
-      /* 舰艏甲板加强段（弹射器端头）—— 略高于甲板，读作"凸起的轨道端"。
-         ⚠ 该处甲板已经收到 ±8 m（多边形轮廓的舰艏尖），所以宽度只能给 10 m、
-         位置后移到 −0.43L；旧值 W*0.34（28.6 m）会在舰艏两侧各探出 14 m，
-         俯视图上像"一块横板架在船头"。 */
       add(new THREE.BoxGeometry(W * 0.12, 0.5, 10), M2.super, 0, DY + 0.25, -L * 0.43);
-      /* 舰艉回收网横杆 */
-      add(new THREE.BoxGeometry(W * 0.72, 1.1, 1.1), M2.gun, 0, DY + 1.4, L * 0.487);
-      /* 舰艏航行灯位（灯本体在 _build 里统一加） */
-      /* 助降镜（左舷，着舰区一侧） */
-      add(new THREE.BoxGeometry(4.4, 1.4, 3.0), M2.gun, -W * 0.44, DY + 1.6, L * 0.22);
+      /* 舰艉回收网横杆：杆身移进甲板内（旧 z=0.487L 已越出舰艉边缘 0.3m），下加 3 根立柱 */
+      add(new THREE.BoxGeometry(W * 0.72, 1.1, 1.1), M2.gun, 0, DY + 1.4, L * 0.482).name = 'sternBar';
+      for (const sx of [-0.30, 0, 0.30]) {
+        add(new THREE.BoxGeometry(1.2, 1.0, 1.2), M2.dark, sx * W, DY + 0.45, L * 0.482).name = 'sternBarPost';
+      }
+      /* 助降镜：补底座，箱体不再离甲板 0.7m 悬空 */
+      const lensX = -W * 0.44, lensZ = L * 0.22;
+      add(new THREE.BoxGeometry(4.4, 1.4, 3.0), M2.gun, lensX, DY + 1.6, lensZ).name = 'lens';
+      add(new THREE.BoxGeometry(3.4, 1.0, 2.4), M2.dark, lensX, DY + 0.45, lensZ).name = 'lensPedestal';
       for (let i = 0; i < 3; i++) {
-        add(new THREE.SphereGeometry(0.6, 6, 5), M2.glowWarm,
-          -W * 0.44, DY + 2.6, L * 0.22 - 2.0 + i * 2.0);
+        add(new THREE.SphereGeometry(0.6, 6, 5), M2.glowWarm, lensX, DY + 2.6, lensZ - 2.0 + i * 2.0);
       }
-
-      /* ---- 第 49 轮新增的细节 ---- */
-      /* 瞭望塔（舰岛旁的玻璃罩小塔）：给舰岛一个"高低错落"的轮廓 */
-      /* ⚠ 旧值 `xIsl − W*0.30`（≈ −25 m）会把塔放到**甲板中线附近**，
-         正好落在两条弹射道之间 —— 一起挪到舰岛后内角。 */
-      const tow = add(new THREE.CylinderGeometry(1.6, 2.0, 9, 8), M2.dark,
-        xIsl - 8.5, DY + 5, L * 0.02);
-      tow.rotation.x = 0.05;
-      add(new THREE.SphereGeometry(2.4, 10, 8), M2.glowWarm,
-        xIsl - 8.5, DY + 10.4, L * 0.02);
-      /* 救生艇（舷侧四个小吊艇）：轮廓上多点杂物才像真船。
-         【第 56 轮】吊到甲板沿下 0.7 m（原 2.2 m）—— 甲板是外飘的，
-         低挂 2 m 时下面没有舰体，看着就是四块浮在海面上的灰箱子。 */
-      for (let i = 0; i < 4; i++) {
-        const side = (i % 2 === 0) ? -1 : 1;
-        const zz = L * (-0.24 + Math.floor(i / 2) * 0.20);
-        add(new THREE.BoxGeometry(2.4, 1.5, 6.5), M2.gun,
-          side * (W * 0.5 - 3.0), DY - 0.7, zz);
-      }
-      /* 甲板边缘灯：一排小方块（1 个 InstancedMesh，不额外吃 draw call） */
+      /* 甲板边缘灯（1 个 InstancedMesh） */
       addDeckEdgeLights(g, M2.glowWhite, W, L, DY);
     }
 
@@ -2935,6 +3279,8 @@
         M2.markLine.userData.night = night;
         M2.markLine.color.setHex(night ? 0x4e5c56 : 0xdfe8e4);
         const eg = night ? 0x0c1512 : 0x000000;
+        /* 甲板现在是贴图：夜战把整张图压暗（白天必须回到纯白，否则贴图发灰） */
+        if (M2.deckCvDS.map) M2.deckCvDS.color.setHex(night ? 0x6e7777 : 0xffffff);
         M2.deckCvDS.emissive.setHex(eg);
         M2.deck.emissive.setHex(eg);
         M2.hull.emissive.setHex(night ? 0x060a0b : 0x000000);

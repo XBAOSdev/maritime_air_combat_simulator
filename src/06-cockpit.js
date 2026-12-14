@@ -1667,13 +1667,315 @@
          matCaps      ：开关帽（浅灰金属 —— 参考图里最显眼的细节）
          swCaps / swLevers / swBreakers：几何开关的变换队列，
          最后统一建成 InstancedMesh（整舱 3 个 draw call，不按件堆 Mesh）。 */
-      const matPanelPlate = new THREE.MeshPhongMaterial({
-        color: 0x242a30, specular: 0x171b20, shininess: 24
-      });
+      /* 【第 123 轮】台面板加程序化纹理：深色铝板 + 细噪点 + 横向拉丝 + 细划痕。
+         原来是一张纯色（0x242a30），大块面板就是一片死板 —— 有纹理之后
+         近看才有"金属板"的质感。 */
+      const matPanelPlate = (function () {
+        const cv = document.createElement('canvas');
+        cv.width = cv.height = 256;
+        const g = cv.getContext('2d');
+        g.fillStyle = '#242a30'; g.fillRect(0, 0, 256, 256);
+        let sd = 987654321;
+        const rnd = () => (sd = (sd * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+        for (let i = 0; i < 2600; i++) {
+          g.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.07)';
+          g.fillRect(rnd() * 256, rnd() * 256, 1, 1);
+        }
+        for (let i = 0; i < 90; i++) {          // 横向拉丝
+          const y = rnd() * 256;
+          g.fillStyle = 'rgba(255,255,255,0.025)';
+          g.fillRect(0, y, 256, 1);
+        }
+        for (let i = 0; i < 10; i++) {          // 细划痕
+          g.strokeStyle = 'rgba(200,210,215,0.08)'; g.lineWidth = 1;
+          const x = rnd() * 256, y = rnd() * 256, l = 20 + rnd() * 60;
+          g.beginPath(); g.moveTo(x, y); g.lineTo(x + l, y + (rnd() - 0.5) * 6); g.stroke();
+        }
+        const t = new THREE.CanvasTexture(cv);
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(2, 2);
+        return new THREE.MeshPhongMaterial({
+          color: 0xffffff, map: t, specular: 0x171b20, shininess: 24
+        });
+      })();
       const matCaps = new THREE.MeshPhongMaterial({
         color: 0xc2cace, specular: 0x60686e, shininess: 48, flatShading: true
       });
-      const swCaps = [], swRedCaps = [], swLevers = [], swBreakers = [];
+      const swCaps = [], swRedCaps = [], swYellowCaps = [], swLevers = [], swBreakers = [];
+
+      /* ==================================================================
+       * 【第 125 轮】开关硬件 / 铭牌 / 台面装饰的实例化基建
+       *
+       * 用户反馈："仪表板以下（侧台、中央台、驾驶杆、油门、座椅）依旧非常简单"。
+       * 一查基准面就明白了一半：台面板上表面在 y=0.169，而第 108 轮把开关帽
+       * 摆在 y=0.165（高 12mm）—— 只有最上面 2mm 露在板外，远看就是"一排白点"。
+       * 本轮先把基准面对齐（CON_DECK / SW_DECK），再把真机上那些"小五金"
+       * 补起来：六角锁紧螺母、衬套、真正倾斜的拨杆 + 球头、带指针刻度的旋钮、
+       * 断路器锁环与色带、红/黄护盖、U 形护框、凸起嵌板与金属压条、螺钉、
+       * 还有一批各不相同的小帆布铭牌。
+       *
+       * 性能：下面所有重复件都先 push 进 ckInst 的"批次"，最后由 ckFlush()
+       * 一次性生成 InstancedMesh —— 十几类零件只花十几个 draw call。
+       * 命名一律 ck* 前缀，避免混进 probe-cockpit-decor 的旧件包围盒检查。
+       * ================================================================== */
+      const matHw = new THREE.MeshPhongMaterial({
+        color: 0x8d97a1, specular: 0x545e68, shininess: 52, flatShading: true
+      });
+      const matHwDark = new THREE.MeshPhongMaterial({
+        color: 0x2c3238, specular: 0x3a424a, shininess: 34, flatShading: true
+      });
+      const matGuardY = new THREE.MeshPhongMaterial({
+        color: 0xc0952b, emissive: 0x120c02, specular: 0x4a3a14, shininess: 36, flatShading: true
+      });
+      const matPaintW = new THREE.MeshPhongMaterial({
+        color: 0xd2d6d6, emissive: 0x1a1d1f, specular: 0x3c4146, shininess: 24, flatShading: true
+      });
+      const matKnob = new THREE.MeshPhongMaterial({
+        color: 0x1c2126, specular: 0x4a525a, shininess: 44, flatShading: true
+      });
+      /* 指示灯透镜：绿 / 琥珀 / 红（自发光很克制，只做点缀，不做霓虹灯） */
+      const matLampG = new THREE.MeshPhongMaterial({
+        color: 0x1d4a34, emissive: 0x2f7d52, specular: 0x9fb7ac, shininess: 70
+      });
+      const matLampA = new THREE.MeshPhongMaterial({
+        color: 0x4a3a16, emissive: 0x9a6a1a, specular: 0xb7a680, shininess: 70
+      });
+      const matLampR = new THREE.MeshPhongMaterial({
+        color: 0x4a1e1a, emissive: 0x8a251c, specular: 0xb79c99, shininess: 70
+      });
+      const ckInst = {};
+      const ckGeo = {
+        box: new THREE.BoxGeometry(1, 1, 1),
+        cyl: new THREE.CylinderGeometry(1, 1, 1, 12),
+        hex: new THREE.CylinderGeometry(1, 1, 1, 6),
+        sph: new THREE.SphereGeometry(1, 10, 8),
+        arch: new THREE.TorusGeometry(1, 0.115, 5, 14, Math.PI),
+        flap: (function () {
+          const f = new THREE.BoxGeometry(1, 1, 1);
+          f.translate(0, 0, 0.5);       // 铰链在 −Z 端，绕 X 一抬就"掀"起来
+          return f;
+        })()
+      };
+      const ckPut = function (batch, geo, mat, x, y, z, sx, sy, sz, rx, ry, rz) {
+        let b = ckInst[batch];
+        if (!b) b = ckInst[batch] = { geo: ckGeo[geo], mat: mat, items: [] };
+        b.items.push([x, y, z, sx, sy, sz, rx || 0, ry || 0, rz || 0]);
+      };
+
+      /* ---- 铭牌图集：4×16 = 64 张各不相同的暗底白字（少量黄字/警示条）----
+         每格 384×64（6:1），贴到台面上的四边形也按 6:1 取尺寸，字就不会被拉扁。 */
+      const CK_LABEL_LIST = [
+        'ENG MASTER', 'FLT CONTROL', 'AVIONICS', 'DATA LINK',
+        'ECM', 'TRIM', 'COMM', 'NAV',
+        'LIGHTING', 'ANTI-SKID', 'LANDING GEAR', 'MASTER ARM',
+        'SAFE', 'ARM', 'JETTISON', 'EPU',
+        'HYD PRESS', 'FUEL QTY', 'ALT FLAPS', 'PARK BRAKE',
+        'ENG FEED', 'AIR REFUEL', 'TAXI LIGHT', 'FORM LIGHT',
+        'RADAR', 'RWR', 'MFD', 'UHF',
+        'VHF', 'IFF', 'TACAN', 'FLOOD',
+        'INST', 'TEST', 'EMER', 'AB RESET',
+        'GEAR', 'FLAPS', 'SPEED BRAKE', 'NWS',
+        'WING FOLD', 'HOOK', 'CATAPULT', 'ARREST',
+        'LAUNCH BAR', 'BRAKE', 'PULL', 'CIRCUIT BREAKERS',
+        'ON', 'OFF', 'RESET', 'CAUTION',
+        'WARNING', 'DO NOT PUSH', 'HOT MIC', 'PTT',
+        'VOL', 'SQL', 'CHAN', 'BRT',
+        'DIM', 'MODE', 'EJECTION', 'F-16C  BLOCK 52'
+      ];
+      const ckLabelAtlas = (function () {
+        const cols = 4, rows = 16, cw = 384, ch = 64;
+        const cv = document.createElement('canvas');
+        cv.width = cols * cw; cv.height = rows * ch;
+        const c2 = cv.getContext('2d');
+        c2.fillStyle = '#0c0f12'; c2.fillRect(0, 0, cv.width, cv.height);
+        let sd = 13572468;
+        const rnd = function () { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
+        const YELLOW = { 11: 1, 14: 1, 34: 1, 51: 1, 52: 1, 53: 1, 62: 1 };
+        const HAZ = { 11: 1, 14: 1, 62: 1 };
+        const FONT = '700 %spx "Arial Narrow", Arial, Helvetica, sans-serif';
+        for (let i = 0; i < cols * rows; i++) {
+          const X = (i % cols) * cw, Y = ((i / cols) | 0) * ch;
+          c2.save();
+          c2.beginPath(); c2.rect(X, Y, cw, ch); c2.clip();
+          c2.fillStyle = '#0b0e11'; c2.fillRect(X, Y, cw, ch);
+          /* 板边：外圈一道亮倒角 + 内圈一道暗槽 */
+          c2.strokeStyle = 'rgba(150,160,168,0.42)'; c2.lineWidth = 2;
+          c2.strokeRect(X + 2.5, Y + 2.5, cw - 5, ch - 5);
+          c2.strokeStyle = 'rgba(0,0,0,0.65)'; c2.lineWidth = 1.5;
+          c2.strokeRect(X + 5, Y + 5, cw - 10, ch - 10);
+          let tx0 = X + 16, tx1 = X + cw - 16;
+          if (HAZ[i]) {
+            /* 黄黑警示条（左端） */
+            c2.save(); c2.beginPath(); c2.rect(X + 5, Y + 5, 26, ch - 10); c2.clip();
+            c2.fillStyle = '#d1a52b'; c2.fillRect(X + 5, Y + 5, 26, ch - 10);
+            c2.fillStyle = '#0d1013';
+            for (let k = -2; k < 7; k++) {
+              c2.beginPath();
+              c2.moveTo(X + 5, Y + 14 + k * 16); c2.lineTo(X + 31, Y + k * 16);
+              c2.lineTo(X + 31, Y + 8 + k * 16); c2.lineTo(X + 5, Y + 22 + k * 16);
+              c2.closePath(); c2.fill();
+            }
+            c2.restore();
+            tx0 = X + 44;
+          }
+          const txt = CK_LABEL_LIST[i];
+          let fs = 38;
+          c2.font = FONT.replace('%s', fs);
+          let tw = c2.measureText(txt).width;
+          const maxTw = (tx1 - tx0) - 16;
+          if (tw > maxTw) {
+            fs = Math.max(17, Math.floor(fs * maxTw / tw));
+            c2.font = FONT.replace('%s', fs);
+            tw = c2.measureText(txt).width;
+          }
+          c2.textAlign = 'center'; c2.textBaseline = 'middle';
+          /* 先压一行暗影 → 读起来像蚀刻/丝印在板面上的字 */
+          c2.fillStyle = 'rgba(0,0,0,0.75)';
+          c2.fillText(txt, (tx0 + tx1) / 2 + 1, Y + ch / 2 + 3);
+          c2.fillStyle = YELLOW[i] ? '#ffd24a' : '#eef0ef';
+          c2.fillText(txt, (tx0 + tx1) / 2, Y + ch / 2 + 2);
+          /* 轻度磨损：细噪点 + 一道划痕 */
+          for (let k = 0; k < 46; k++) {
+            c2.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.18)';
+            c2.fillRect(X + rnd() * cw, Y + rnd() * ch, 1 + rnd() * 1.5, 1);
+          }
+          c2.strokeStyle = 'rgba(200,210,214,0.10)'; c2.lineWidth = 1;
+          const sx0 = X + rnd() * cw * 0.7, sy0 = Y + 8 + rnd() * (ch - 16);
+          c2.beginPath(); c2.moveTo(sx0, sy0);
+          c2.lineTo(sx0 + 20 + rnd() * 40, sy0 + (rnd() - 0.5) * 4); c2.stroke();
+          c2.restore();
+        }
+        const tex = new THREE.CanvasTexture(cv);
+        tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        tex.generateMipmaps = true;
+        tex.anisotropy = 4;
+        if ('colorSpace' in tex && THREE.NoColorSpace) tex.colorSpace = THREE.NoColorSpace;
+        return { tex: tex, cols: cols, rows: rows, cw: cw, ch: ch, W: cv.width, H: cv.height };
+      })();
+      const matCkLabel = new THREE.MeshPhongMaterial({
+        map: ckLabelAtlas.tex, emissive: 0xffffff, emissiveMap: ckLabelAtlas.tex,
+        emissiveIntensity: 0.40, specular: 0x1a1e22, shininess: 14,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+      });
+      const ckLabelBuf = { pos: [], uv: [], idx: [] };
+      const ckLabelUV = function (id) {
+        const col = id % ckLabelAtlas.cols, row = (id / ckLabelAtlas.cols) | 0;
+        const pad = 1.5;
+        /* UV：v=1 是画布顶边（CanvasTexture flipY 默认成立）。uv[1] 给四边形
+           的"文字底边"，uv[3] 给"文字顶边" —— 弄反了整张字就上下颠倒。 */
+        return [(col * ckLabelAtlas.cw + pad) / ckLabelAtlas.W,
+          1 - ((row + 1) * ckLabelAtlas.ch - pad) / ckLabelAtlas.H,
+          ((col + 1) * ckLabelAtlas.cw - pad) / ckLabelAtlas.W,
+          1 - (row * ckLabelAtlas.ch + pad) / ckLabelAtlas.H];
+      };
+      /* 朝上的铭牌（+Y 法线，贴在台面上）：文字顶朝机头（−Z） */
+      const ckLabelUp = function (id, x, y, z, w, d) {
+        const b = ckLabelBuf, base = b.pos.length / 3, uv = ckLabelUV(id);
+        b.pos.push(x - w / 2, y, z + d / 2, x + w / 2, y, z + d / 2,
+          x - w / 2, y, z - d / 2, x + w / 2, y, z - d / 2);
+        b.uv.push(uv[0], uv[1], uv[2], uv[1], uv[0], uv[3], uv[2], uv[3]);
+        b.idx.push(base, base + 1, base + 3, base, base + 3, base + 2);
+      };
+      /* 竖铭牌：默认 +Z 法线（贴在台体后壁等朝飞行员的面上，座位在 z 更小的一侧）；
+         flip=true 时把绕序翻过来 → 法线 −Z（贴在椅背正面 —— 飞行员回头时从 −Z 侧看它）。
+         tiltX 非 0 时整块铭牌绕 X 倾斜，贴斜靠背用。 */
+      const ckLabelBack = function (id, x, y, z, w, h, tiltX, flip) {
+        const b = ckLabelBuf, base = b.pos.length / 3, uv = ckLabelUV(id);
+        const ct = Math.cos(tiltX || 0), st = Math.sin(tiltX || 0);
+        const yb = y - h / 2 * ct, yt = y + h / 2 * ct;
+        const zb = z - h / 2 * st, zt = z + h / 2 * st;
+        b.pos.push(x - w / 2, yb, zb, x + w / 2, yb, zb,
+          x - w / 2, yt, zt, x + w / 2, yt, zt);
+        /* flip 时从 −Z 侧看：世界 +X 落在屏幕左侧，所以 u 也要左右对调，字才不反 */
+        const U0 = flip ? uv[2] : uv[0], U1 = flip ? uv[0] : uv[2];
+        b.uv.push(U0, uv[1], U1, uv[1], U0, uv[3], U1, uv[3]);
+        if (flip) b.idx.push(base, base + 3, base + 1, base, base + 2, base + 3);
+        else b.idx.push(base, base + 1, base + 3, base, base + 3, base + 2);
+      };
+      /* 一次性把 ckInst 的批次变成 InstancedMesh + 铭牌合并网格（在 build 末尾调用） */
+      const ckFlush = function (parent) {
+        const m4 = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(),
+          eu = new THREE.Euler(), sv = new THREE.Vector3();
+        for (const name in ckInst) {
+          const b = ckInst[name];
+          if (!b.items.length) continue;
+          const im = new THREE.InstancedMesh(b.geo, b.mat, b.items.length);
+          for (let i = 0; i < b.items.length; i++) {
+            const it = b.items[i];
+            p.set(it[0], it[1], it[2]);
+            eu.set(it[6], it[7], it[8]); q.setFromEuler(eu);
+            sv.set(it[3], it[4], it[5]);
+            m4.compose(p, q, sv);
+            im.setMatrixAt(i, m4);
+          }
+          im.name = name;
+          im.instanceMatrix.needsUpdate = true;
+          im.frustumCulled = false;
+          parent.add(im);
+        }
+        if (ckLabelBuf.idx.length) {
+          const bg = new THREE.BufferGeometry();
+          bg.setAttribute('position', new THREE.Float32BufferAttribute(ckLabelBuf.pos, 3));
+          bg.setAttribute('uv', new THREE.Float32BufferAttribute(ckLabelBuf.uv, 2));
+          bg.setIndex(ckLabelBuf.idx);
+          bg.computeVertexNormals();
+          const bm = new THREE.Mesh(bg, matCkLabel);
+          bm.name = 'ckPlacards';
+          bm.frustumCulled = false;
+          parent.add(bm);
+        }
+      };
+
+      /* 把若干 BufferGeometry 压成一张非索引几何体（同材质零件 -> 1 个 draw call）。
+         只合并 position / normal / uv 三个属性；三个数组长度对不上就丢弃 uv。 */
+      const ckMerge = function (list) {
+        const pos = [], nor = [], uv = [];
+        for (const g0 of list) {
+          const gg = g0.index ? g0.toNonIndexed() : g0;
+          const pa = gg.attributes.position.array;
+          for (let i = 0; i < pa.length; i++) pos.push(pa[i]);
+          if (gg.attributes.normal) {
+            const na = gg.attributes.normal.array;
+            for (let i = 0; i < na.length; i++) nor.push(na[i]);
+          }
+          if (gg.attributes.uv) {
+            const ua = gg.attributes.uv.array;
+            for (let i = 0; i < ua.length; i++) uv.push(ua[i]);
+          }
+        }
+        const out = new THREE.BufferGeometry();
+        out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        if (nor.length === pos.length) out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+        else out.computeVertexNormals();
+        if (uv.length * 3 === pos.length * 2) out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        return out;
+      };
+
+      /* 带刻度的旋钮：底盘 + 12 边旋钮体 + 顶帽 + 白漆指针 + 5 道刻度。
+         全部进实例批次（ckBushings / ckKnobs / ckPaint），不新增 draw call 类型。 */
+      const ckRotary = function (x, deck, z, r, h, ang) {
+        ckPut('ckBushings', 'cyl', matHwDark, x, deck + 0.0015, z, r * 1.60, 0.003, r * 1.60);
+        ckPut('ckKnobs', 'cyl', matKnob, x, deck + 0.003 + h * 0.5, z, r, h, r, 0, ang, 0);
+        ckPut('ckBushings', 'cyl', matHw, x, deck + 0.003 + h + 0.0006, z,
+          r * 0.70, 0.0018, r * 0.70);
+        const px = Math.sin(ang), pz = Math.cos(ang);
+        ckPut('ckPaint', 'box', matPaintW, x + px * r * 0.50, deck + 0.003 + h + 0.0017,
+          z + pz * r * 0.50, 0.0024, 0.0012, r * 0.72, 0, ang, 0);
+        for (let i = -2; i <= 2; i++) {
+          const a = ang + i * 0.46, rr = r * 1.30;
+          ckPut('ckPaint', 'box', matPaintW, x + Math.sin(a) * rr, deck + 0.0034,
+            z + Math.cos(a) * rr, 0.0017, 0.0007, i === 0 ? r * 0.38 : r * 0.26, 0, a, 0);
+        }
+      };
+
+      /* 指示小灯：深色灯座 + 一枚椭球透镜（三色各自一批实例） */
+      const ckLamp = function (x, deck, z, kind) {
+        ckPut('ckBushings', 'cyl', matHwDark, x, deck + 0.0015, z, 0.0062, 0.003, 0.0062);
+        const nm = kind === 'a' ? 'ckLampAmber' : (kind === 'r' ? 'ckLampRed' : 'ckLampGreen');
+        const mm = kind === 'a' ? matLampA : (kind === 'r' ? matLampR : matLampG);
+        ckPut(nm, 'sph', mm, x, deck + 0.0034, z, 0.0042, 0.0028, 0.0042);
+      };
 
       (function sideWallDecor() {
         /* z → t 的反查（t = (z − z0) / (z1 − z0)） */
@@ -1855,6 +2157,16 @@
           const CON_XIN = 0.345;
           const CON_SEG = 4;
           const segLen = (CON_Z1 - CON_Z0) / CON_SEG;
+          /* 【第 125 轮】三个基准面 —— 之前把开关摆在 CON_TOP+0.010，而台面板
+             上表面在 CON_TOP+0.014，开关帽只露出 2mm，"一排白点"的根因。
+             现在一次算清：
+               CON_DECK：台面板上表面（0.169）
+               SW_DECK ：抬高的开关嵌板上表面（0.172），所有开关五金都从这里起
+               IN_X/IN_W：嵌板中心与宽度 —— 旧嵌板 0.245 宽从 x=0.3325 起，
+                          比台面内沿（0.349）还往里伸 16mm；现在收到 0.348…0.576。 */
+          const CON_DECK = CON_TOP + 0.014;
+          const IN_X = 0.462, IN_W = 0.228;
+          const SW_DECK = CON_DECK + 0.003;
           for (let i = 0; i < CON_SEG; i++) {
             const c0 = CON_Z0 + segLen * i;
             const cz = c0 + segLen * 0.5;
@@ -1874,8 +2186,16 @@
             /* 外侧金属压条：一条细亮边，把"一整块深色"收出口 */
             const trim = new THREE.Mesh(
               new THREE.BoxGeometry(0.010, 0.012, segLen - 0.012), matMetal);
+            /* 【第 125 轮】台面板外沿两颗沉头螺钉（每段 2 颗） */
+            for (const dz of [-1, 1]) {
+              ckPut('ckScrews', 'sph', matHw, sx * (xOut - 0.034), CON_DECK - 0.0004,
+                cz + dz * (segLen * 0.5 - 0.030), 0.0030, 0.0022, 0.0030);
+            }
             trim.position.set(sx * (xOut - 0.011), CON_TOP + 0.010, cz);
             add2(trim, 'conTrim' + side + i);
+            /* 【第 125 轮】内侧 45° 倒角压条：把"切开的方块"收成有倒角的台沿 */
+            ckPut('ckSteel', 'box', matMetal, sx * (CON_XIN + 0.0045), CON_TOP + 0.013, cz,
+              0.0086, 0.0086, segLen - 0.020, 0, 0, Math.PI * 0.25);
             /* 每段台面之间的缝：一条更深的凹槽（真机是一块块拼的） */
             if (i > 0) {
               const seam = new THREE.Mesh(
@@ -1885,41 +2205,88 @@
             }
           }
 
+          /* ---- 凸起嵌板 ×2 + 金属压框 + 四角沉头螺钉（第 125 轮）----
+             旧嵌板被压在台面板里面（顶面 0.1605 < 台面 0.169）；现在抬到
+             SW_DECK 上，四周加一圈高出 2mm 的金属压框，四角各一颗螺钉。 */
+          const ckInsetPanel = function (cz, len, name) {
+            add2(new THREE.Mesh(
+              new THREE.BoxGeometry(IN_W, 0.003, len), matDark)
+              .translateX(sx * IN_X).translateY(SW_DECK - 0.0015).translateZ(cz), name);
+            for (const dx of [-1, 1]) {
+              ckPut('ckSteel', 'box', matMetal,
+                sx * IN_X + dx * (IN_W * 0.5 + 0.003), SW_DECK - 0.0012, cz,
+                0.0065, 0.0048, len + 0.013);
+            }
+            for (const dz of [-1, 1]) {
+              ckPut('ckSteel', 'box', matMetal,
+                sx * IN_X, SW_DECK - 0.0012, cz + dz * (len * 0.5 + 0.003),
+                IN_W + 0.013, 0.0048, 0.0065);
+            }
+            for (const dx of [-1, 1]) for (const dz of [-1, 1]) {
+              ckPut('ckScrews', 'sph', matHw,
+                sx * IN_X + dx * (IN_W * 0.5 - 0.008), SW_DECK - 0.0004,
+                cz + dz * (len * 0.5 - 0.008), 0.0028, 0.0022, 0.0028);
+            }
+          };
+          ckInsetPanel(-0.765, 0.415, 'conInsetPanel' + side);
+          ckInsetPanel(0.126, 0.385, 'conBreakerPanel' + side);
+
           /* ---- 开关阵列（几何）----
-             两排开关帽 × 6 + 两排断路器 × 6：x 固定两条线，沿 z 排布。
-             开关帽是浅灰金属（参考图里最显眼的就是这一排排银色小开关），
-             断路器是黑色圆柱。全部只 push 变换，最后统一实例化。 */
-          /* 开关区底下垫一块**更深的嵌板**：开关是「装在一块面板上」的，
-             直接浮在台面上会像撒了一地白米。 */
-          add2(new THREE.Mesh(
-            new THREE.BoxGeometry(0.245, 0.003, 0.415), matDark)
-            .translateX(sx * 0.455).translateY(CON_TOP + 0.004).translateZ(-0.765),
-            'conInsetPanel' + side);
+             两排开关 × 6 + 两排断路器 × 6：x 固定两条线，沿 z 排布。
+             每个开关带自己的 tilt（相邻位置上下交替）与 big（大拨杆）标志，
+             最后统一在 flushSwitchGeometry 里变成：六角锁母 / 衬套 / 倾斜拨杆。 */
           for (let r = 0; r < 2; r++) {
             for (let k = 0; k < 6; k++) {
               const cz = -0.945 + k * 0.073;
               const cx = sx * (0.404 + r * 0.104);
-              swCaps.push({ x: cx, y: CON_TOP + 0.010, z: cz });
-              /* 每三个开关里有一个是拨杆（真机不会排成同一种）；
-                 每侧再挑两个做成红色护盖开关（参考图里左台有一排红色） */
-              if ((k + r) % 3 === 0) swLevers.push({ x: cx, y: CON_TOP + 0.012, z: cz });
-              if (sx < 0 && r === 0 && (k === 1 || k === 4)) {
-                swRedCaps.push({ x: cx, y: CON_TOP + 0.010, z: cz });
+              const big = ((k + r) % 3 === 0);
+              const tilt = (((k + r * 2) % 2) ? -1 : 1) * (big ? 0.50 : 0.40);
+              swCaps.push({ x: cx, y: SW_DECK, z: cz, tilt: tilt, big: big });
+              /* 每三个开关里有一个是加大拨杆（真机不会排成同一种）；
+                 左右台各挑两个护盖开关：左红（武器/应急），右黄（燃油/发动机） */
+              if (big) swLevers.push({ x: cx, y: SW_DECK, z: cz, tilt: tilt });
+              if (r === 0 && (k === 1 || k === 4)) {
+                if (sx < 0) swRedCaps.push({ x: cx, y: SW_DECK, z: cz });
+                else swYellowCaps.push({ x: cx, y: SW_DECK, z: cz });
               }
             }
           }
-          add2(new THREE.Mesh(
-            new THREE.BoxGeometry(0.245, 0.003, 0.395), matDark)
-            .translateX(sx * 0.455).translateY(CON_TOP + 0.004).translateZ(0.128),
-            'conBreakerPanel' + side);
           for (let r = 0; r < 2; r++) {
             for (let k = 0; k < 6; k++) {
               swBreakers.push({
                 x: sx * (0.404 + r * 0.104),
-                y: CON_TOP + 0.008,
+                y: SW_DECK,
                 z: -0.055 + k * 0.061
               });
             }
+          }
+
+          /* ---- 铭牌 + 带刻度的旋钮（第 125 轮）----
+             两排嵌板之间那块空台面（z −0.5575…−0.23）以前什么都没有，
+             现在放标题铭牌与两只旋钮：左台 ENG MASTER / FLT CONTROL，
+             右台 AVIONICS（右台旋钮靠前，错开 conBoxR）。 */
+          const topLabY = CON_DECK + 0.0009;
+          if (sx < 0) {
+            ckLabelUp(0, sx * IN_X, topLabY, -0.512, 0.21, 0.035);      // ENG MASTER
+            ckLabelUp(1, sx * IN_X, topLabY, -0.335, 0.20, 0.0333);     // FLT CONTROL
+            ckRotary(sx * 0.404, CON_DECK, -0.405, 0.0165, 0.024, 0.55);
+            ckRotary(sx * 0.512, CON_DECK, -0.405, 0.0165, 0.024, -0.75);
+          } else {
+            ckLabelUp(2, sx * IN_X, topLabY, -0.512, 0.21, 0.035);      // AVIONICS
+            ckRotary(sx * 0.404, CON_DECK, -0.452, 0.0150, 0.022, -0.35);
+            ckRotary(sx * 0.512, CON_DECK, -0.452, 0.0150, 0.022, 0.80);
+          }
+          /* 断路器面板后缘的标题（最后一行 z=0.250 + 半径 0.012 → 标题放 0.288） */
+          ckLabelUp(47, sx * IN_X, SW_DECK + 0.0009, 0.288, 0.20, 0.0333);
+          /* 三枚并排的指示灯（标题条外侧的台面空位）：左台绿/琥珀/绿，右台绿/琥珀/琥珀 */
+          if (sx < 0) {
+            ckLamp(-0.600, CON_DECK, -0.512, 'g');
+            ckLamp(-0.636, CON_DECK, -0.512, 'a');
+            ckLamp(-0.672, CON_DECK, -0.512, 'g');
+          } else {
+            ckLamp(0.600, CON_DECK, -0.512, 'g');
+            ckLamp(0.636, CON_DECK, -0.512, 'a');
+            ckLamp(0.672, CON_DECK, -0.512, 'a');
           }
 
           /* ---- 左右差异（真机的左右完全不同，不是镜像）---- */
@@ -1929,13 +2296,30 @@
             /* 位置往后挪到「胯侧」（z ≈ −0.10）：真机的油门台在飞行员左手边，
                不是在台面中段。 */
             const qz = -0.10, qx = -(CON_XIN + 0.072);
+            const QRY = 0.012;   // 整组抬到台面上表面（旧底座埋进台面板 14mm）
             add2(new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.058, 0.26), matDark)
-              .translateX(qx).translateY(CON_TOP + 0.029).translateZ(qz), 'throttleQuadrant');
+              .translateX(qx).translateY(CON_TOP + 0.029 + QRY).translateZ(qz), 'throttleQuadrant');
             add2(new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.030, 0.185), matRubber)
-              .translateX(qx).translateY(CON_TOP + 0.058).translateZ(qz), 'throttleSlot');
+              .translateX(qx).translateY(CON_TOP + 0.058 + QRY).translateZ(qz), 'throttleSlot');
+            /* 台体顶面的两道金属行程导轨 + 刻度 + 摩擦旋钮（第 125 轮） */
+            const qTop = CON_TOP + 0.058 + QRY;
+            for (const dx of [-1, 1]) {
+              ckPut('ckSteel', 'box', matMetal, qx + dx * 0.036, qTop - 0.001, qz,
+                0.0065, 0.020, 0.212);
+            }
+            ckPut('ckSteel', 'box', matMetal, qx, qTop - 0.001, qz - 0.108, 0.078, 0.020, 0.007);
+            ckPut('ckSteel', 'box', matMetal, qx, qTop - 0.001, qz + 0.108, 0.078, 0.020, 0.007);
+            for (let t = 0; t < 6; t++) {
+              ckPut('ckPaint', 'box', matPaintW, qx + 0.047, qTop + 0.0006, qz - 0.075 + t * 0.030,
+                t === 4 ? 0.016 : 0.010, 0.0006, 0.0022);
+            }
+            ckPut('ckBushings', 'cyl', matHwDark, qx - 0.052, qTop + 0.0016, qz - 0.092,
+              0.0135, 0.003, 0.0135);
+            ckPut('ckKnobs', 'cyl', matKnob, qx - 0.052, qTop + 0.0115, qz - 0.092,
+              0.0105, 0.017, 0.0105, 0, 0.4, 0);
             const lever = new THREE.Group();
             lever.name = 'throttleLever';
-            lever.position.set(qx, CON_TOP + 0.052, qz + 0.078);
+            lever.position.set(qx, CON_TOP + 0.052 + QRY, qz + 0.078);
             const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.012, 0.125, 8), matMetal);
             rod.position.y = 0.055;
             lever.add(rod);
@@ -1946,7 +2330,7 @@
             thumb.position.set(0, 0.132, 0.024);
             lever.add(thumb);
             add2(new THREE.Mesh(new THREE.BoxGeometry(0.030, 0.012, 0.030), matMetal)
-              .translateX(qx).translateY(CON_TOP + 0.060).translateZ(qz - 0.100),
+              .translateX(qx).translateY(CON_TOP + 0.060 + QRY).translateZ(qz - 0.100),
               'throttleStop');
             lever.rotation.x = -0.55;
             this._throttleLever = lever;
@@ -1954,19 +2338,48 @@
           } else {
             /* 右：控制盒 + 两个大旋钮（参考图右台那只是"数据链/无线电"盒） */
             const bz = -0.32, bx = (CON_XIN + 0.082);
+            const RRY = 0.012;   // 同上：抬到台面上表面
             add2(new THREE.Mesh(new THREE.BoxGeometry(0.128, 0.040, 0.175), matDark)
-              .translateX(bx).translateY(CON_TOP + 0.020).translateZ(bz), 'conBoxR');
+              .translateX(bx).translateY(CON_TOP + 0.020 + RRY).translateZ(bz), 'conBoxR');
             add2(new THREE.Mesh(new THREE.BoxGeometry(0.104, 0.006, 0.150), matPanelPlate)
-              .translateX(bx).translateY(CON_TOP + 0.042).translateZ(bz), 'conBoxFaceR');
-            for (let k = 0; k < 2; k++) {
-              const kn = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.015, 0.018, 12), matMetal);
-              kn.position.set(bx + (k ? 0.030 : -0.030), CON_TOP + 0.052, bz + 0.045);
-              add2(kn, 'conBoxKnobR' + k);
+              .translateX(bx).translateY(CON_TOP + 0.042 + RRY).translateZ(bz), 'conBoxFaceR');
+            const faceTop = CON_TOP + 0.045 + RRY;
+            for (const dx of [-1, 1]) for (const dz of [-1, 1]) {
+              ckPut('ckScrews', 'sph', matHw, bx + dx * 0.046, faceTop - 0.0003,
+                bz + dz * 0.0685, 0.0024, 0.0019, 0.0024);
             }
-            /* 后段一个敞口储物槽（真机右台后面就是放头盔/手套的地方） */
+            for (let k = 0; k < 2; k++) {
+              const kx = bx + (k ? 0.030 : -0.030), kz = bz + 0.045;
+              const kn = new THREE.Mesh(new THREE.CylinderGeometry(0.0115, 0.0155, 0.018, 14), matKnob);
+              kn.position.set(kx, faceTop + 0.009, kz);
+              kn.rotation.y = 0.25 + k * 0.9;
+              add2(kn, 'conBoxKnobR' + k);
+              ckPut('ckBushings', 'cyl', matHwDark, kx, faceTop + 0.0015, kz, 0.021, 0.003, 0.021);
+              const ka = k ? -0.75 : 0.55;
+              ckPut('ckPaint', 'box', matPaintW, kx + Math.sin(ka) * 0.005, faceTop + 0.0186,
+                kz + Math.cos(ka) * 0.005, 0.0020, 0.0010, 0.009, 0, ka, 0);
+              for (let t = -2; t <= 2; t++) {
+                const aa = ka + t * 0.46, rr = 0.0165;
+                ckPut('ckPaint', 'box', matPaintW, kx + Math.sin(aa) * rr, faceTop + 0.0012,
+                  kz + Math.cos(aa) * rr, 0.0015, 0.0007, t === 0 ? 0.0056 : 0.0038, 0, aa, 0);
+              }
+            }
+            ckLabelUp(6, bx, faceTop + 0.0009, bz - 0.049, 0.096, 0.016);   // COMM
+            /* 后段一个敞口储物槽（真机右台后面就是放头盔/手套的地方）
+               【第 125 轮】旧位置 (x≈0.42, z≈0.23) 正压在断路器面板最后两行上
+               （断路器最高到 0.20，储物槽顶 0.197 —— 会从盒顶穿出来），
+               现在挪到嵌板外侧那条台面空带 (x≈0.66)，并用金属压条围出槽口。 */
             add2(new THREE.Mesh(new THREE.BoxGeometry(0.100, 0.030, 0.110), matDark)
-              .translateX(CON_XIN + 0.075).translateY(CON_TOP + 0.015).translateZ(0.230),
+              .translateX(0.662).translateY(CON_DECK + 0.015).translateZ(0.235),
               'conStowR');
+            for (const dz2 of [-1, 1]) {
+              ckPut('ckSteel', 'box', matMetal, 0.662, CON_DECK + 0.030, 0.235 + dz2 * 0.052,
+                0.104, 0.008, 0.005);
+            }
+            for (const dx2 of [-1, 1]) {
+              ckPut('ckSteel', 'box', matMetal, 0.662 + dx2 * 0.0495, CON_DECK + 0.030, 0.235,
+                0.005, 0.008, 0.108);
+            }
           }
 
           /* 【第 108 轮】台面内侧那条青色灯带**删除**：
@@ -2064,6 +2477,7 @@
            ⚠ 前端停在 z = −1.16：仪表板平面最低点在 z = −1.171，
              再往前就会从面板背面穿出去。 */
         const PED_TOP = 0.135, PED_W = 0.30;
+        const PED_DECK = PED_TOP + 0.016;      // 台面板上表面 0.151（开关新基准）
         const ped = new THREE.Mesh(new THREE.BoxGeometry(PED_W, 0.175, 0.76), matInner);
         ped.position.set(0, PED_TOP - 0.0875, -0.78);   // 从 −0.035 立到 0.135
         ped.name = 'centerPedestal';
@@ -2083,75 +2497,156 @@
           edge.name = 'centerEdge' + (sx > 0 ? 'R' : 'L');
           g.add(edge);
         }
-        /* 台面上的断路器：后排 3 个 + 前排 2 个（真实台面就是这个密度） */
+        /* 台面上的旋钮：后排 3 只主旋钮 + 前排 2 只小旋钮。
+           【第 125 轮】旧版是两根裸露的圆柱（8 边）；现在换成 12/14 边带锥度的
+           旋钮体，并在台面上补底盘、白漆指针与刻度 —— 位置仍按 probe 认的名字。 */
         for (let i = 0; i < 3; i++) {
-          const kb = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.024, 8), matRubber);
-          kb.position.set(-0.075 + i * 0.075, PED_TOP + 0.028, -0.52);
+          const kx = -0.075 + i * 0.075, kz = -0.52;
+          const kb = new THREE.Mesh(new THREE.CylinderGeometry(0.0105, 0.0138, 0.022, 14), matKnob);
+          kb.position.set(kx, PED_DECK + 0.011, kz);
+          kb.rotation.y = 0.5 + i * 1.1;
           kb.name = 'centerKnob' + i;
           g.add(kb);
-        }
-        for (let i = 0; i < 2; i++) {
-          const kb = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.020, 8), matMetal);
-          kb.position.set(-0.038 + i * 0.076, PED_TOP + 0.026, -0.98);
-          kb.name = 'centerKnobB' + i;
-          g.add(kb);
-        }
-        /* 中央台两侧各一排开关帽（几何件，与侧台共用同一批实例化缓冲） */
-        for (let r = 0; r < 2; r++) {
-          for (let k = 0; k < 4; k++) {
-            swCaps.push({
-              x: (r ? 0.098 : -0.098),
-              y: PED_TOP + 0.011,
-              z: -0.90 + k * 0.085
-            });
+          ckPut('ckBushings', 'cyl', matHwDark, kx, PED_DECK + 0.0015, kz, 0.023, 0.003, 0.023);
+          const ang = -0.85 + i * 0.62;
+          ckPut('ckPaint', 'box', matPaintW, kx + Math.sin(ang) * 0.005, PED_DECK + 0.0226,
+            kz + Math.cos(ang) * 0.005, 0.0022, 0.0012, 0.010, 0, ang, 0);
+          for (let t2 = -2; t2 <= 2; t2++) {
+            const aa = ang + t2 * 0.42, rr = 0.0188;
+            ckPut('ckPaint', 'box', matPaintW, kx + Math.sin(aa) * rr, PED_DECK + 0.0034,
+              kz + Math.cos(aa) * rr, 0.0016, 0.0007, t2 === 0 ? 0.0062 : 0.0042, 0, aa, 0);
           }
         }
-        /* ---------- 几何开关统一实例化（第 108 轮）----------
-           侧台 + 中央台一共推了几十个开关帽/拨杆/断路器。逐个 Mesh 会是
-           几十个 draw call（座舱每帧都在画面里，这笔开销不能无视），
-           所以按"同一形状 + 同一材质"合成 3 个 InstancedMesh。 */
+        for (let i = 0; i < 2; i++) {
+          const kx = -0.038 + i * 0.076, kz = -0.98;
+          const kb = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0118, 0.020, 12), matHwDark);
+          kb.position.set(kx, PED_DECK + 0.010, kz);
+          kb.name = 'centerKnobB' + i;
+          g.add(kb);
+          ckPut('ckBushings', 'cyl', matHwDark, kx, PED_DECK + 0.0014, kz, 0.018, 0.0028, 0.018);
+          ckPut('ckPaint', 'box', matPaintW, kx + Math.sin(i ? 0.7 : -0.5) * 0.0045,
+            PED_DECK + 0.0206, kz + Math.cos(i ? 0.7 : -0.5) * 0.0045,
+            0.0018, 0.0010, 0.0085, 0, i ? 0.7 : -0.5, 0);
+        }
+        /* 中央台两侧各一排开关（几何件，与侧台共用实例化缓冲）：
+           每列 4 只，k=1/3 是大拨杆；k=0/2 的开关外再套一只 U 形护框。 */
+        for (let r = 0; r < 2; r++) {
+          for (let k = 0; k < 4; k++) {
+            const cx = r ? 0.098 : -0.098;
+            const cz = -0.90 + k * 0.085;
+            const big = (k === 1 || k === 3);
+            const tilt = (((k + r) % 2) ? -1 : 1) * (big ? 0.50 : 0.40);
+            swCaps.push({ x: cx, y: PED_DECK, z: cz, tilt: tilt, big: big });
+            if (big) swLevers.push({ x: cx, y: PED_DECK, z: cz, tilt: tilt });
+            if (k === 0 || k === 2) {
+              ckPut('ckGuardArches', 'arch', matHw, cx, PED_DECK, cz, 0.0205, 0.0205, 0.0205);
+            }
+          }
+        }
+        /* 中央台铭牌：前缘标题、两列开关之间的功能条、旋钮条、后缘，以及
+           朝飞行员的竖直数据铭牌（"F-16C BLOCK 52"）。 */
+        const pedLabY = PED_DECK + 0.0009;
+        ckLabelUp(1, 0, pedLabY, -1.072, 0.21, 0.035);             // FLT CONTROL
+        ckLabelUp(16, 0, pedLabY, -1.018, 0.15, 0.025);            // HYD PRESS
+        ckLabelUp(20, 0, pedLabY, -0.858, 0.142, 0.02367);         // ENG FEED
+        ckLabelUp(5, 0, pedLabY, -0.695, 0.142, 0.02367);          // TRIM
+        ckLabelUp(8, 0, pedLabY, -0.462, 0.16, 0.02667);           // LIGHTING
+        ckLabelBack(63, 0, 0.092, -0.4192, 0.19, 0.0317);          // F-16C  BLOCK 52
+        /* 前缘三枚小灯（绿 / 绿 / 琥珀） */
+        ckLamp(-0.040, PED_DECK, -1.112, 'g');
+        ckLamp(0.000, PED_DECK, -1.112, 'g');
+        ckLamp(0.040, PED_DECK, -1.112, 'a');
+        /* ---------- 几何开关统一实例化 ----------
+           【第 125 轮重写】第 108 轮那批"白色小方块"换成真五金：
+             consoleSwitchBases  六角锁母（原用名）
+             ckSwitchBushings    圆衬套
+             consoleSwitches     倾斜拨杆本体（CapsuleGeometry，交替上下）
+             ckSwitchTips        小拨杆的球头
+             consoleLevers       大拨杆杆端的滚花帽
+             consoleRedSwitches / ckYellowGuards  红色 / 黄色掀盖护盖
+             consoleBreakers + ckBreakerNuts/Bands/Caps  断路器 + 锁环 + 色带 + 顶帽
+           全部从一个基准面（c.y = 台面）长出来。 */
         (function flushSwitchGeometry() {
           const m4 = new THREE.Matrix4();
           const q = new THREE.Quaternion();
           const eu = new THREE.Euler();
           const p = new THREE.Vector3();
           const s1 = new THREE.Vector3(1, 1, 1);
+          const sTmp = new THREE.Vector3(1, 1, 1);
           if (swCaps.length) {
-            const mesh = new THREE.InstancedMesh(
-              new THREE.BoxGeometry(0.017, 0.012, 0.009), matCaps, swCaps.length);
+            /* ① 六角锁母：贴在嵌板上的六边形柱体（名称沿用 consoleSwitchBases） */
+            const bases = new THREE.InstancedMesh(
+              new THREE.CylinderGeometry(0.0116, 0.0124, 0.0046, 6), matHw, swCaps.length);
             for (let i = 0; i < swCaps.length; i++) {
               const c = swCaps[i];
-              p.set(c.x, c.y, c.z); q.identity();
+              p.set(c.x, c.y + 0.0023, c.z); q.identity();
               m4.compose(p, q, s1);
-              mesh.setMatrixAt(i, m4);
+              bases.setMatrixAt(i, m4);
             }
-            mesh.name = 'consoleSwitches';
-            mesh.instanceMatrix.needsUpdate = true;
-            g.add(mesh);
-          }
-          if (swRedCaps.length) {
-            const rm = new THREE.MeshPhongMaterial({
-              color: 0xa8332a, specular: 0x3a120e, shininess: 30
-            });
-            const mesh = new THREE.InstancedMesh(
-              new THREE.BoxGeometry(0.017, 0.012, 0.009), rm, swRedCaps.length);
-            for (let i = 0; i < swRedCaps.length; i++) {
-              const c = swRedCaps[i];
-              p.set(c.x, c.y, c.z); q.identity();
+            bases.name = 'consoleSwitchBases';
+            bases.instanceMatrix.needsUpdate = true;
+            g.add(bases);
+            /* ② 圆衬套：深色钢，高出锁母 3mm */
+            const bush = new THREE.InstancedMesh(
+              new THREE.CylinderGeometry(0.0062, 0.0076, 0.007, 12), matHwDark, swCaps.length);
+            for (let i = 0; i < swCaps.length; i++) {
+              const c = swCaps[i];
+              p.set(c.x, c.y + 0.0046, c.z); q.identity();
               m4.compose(p, q, s1);
-              mesh.setMatrixAt(i, m4);
+              bush.setMatrixAt(i, m4);
             }
-            mesh.name = 'consoleRedSwitches';
-            mesh.instanceMatrix.needsUpdate = true;
-            g.add(mesh);
+            bush.name = 'ckSwitchBushings';
+            bush.instanceMatrix.needsUpdate = true;
+            g.add(bush);
+            /* ③ 拨杆：CapsuleGeometry(1,1,..) 总高 3 个单位；sy = 总长/3，sx=sz=半径。
+               杆根从台面 +3.5mm 处起，绕 X 倾 ±0.4~0.5 rad（相邻位置上下交替）。 */
+            const leverGeo = new THREE.CapsuleGeometry(1, 1, 3, 8);
+            const levers = new THREE.InstancedMesh(leverGeo, matCaps, swCaps.length);
+            const tips = [];
+            for (let i = 0; i < swCaps.length; i++) {
+              const c = swCaps[i];
+              const a = c.tilt || 0.42;
+              const rad = c.big ? 0.0030 : 0.0021;
+              const total = c.big ? 0.031 : 0.0205;
+              const py = c.y + 0.0035;
+              p.set(c.x, py + Math.cos(a) * total * 0.5, c.z + Math.sin(a) * total * 0.5);
+              eu.set(a, 0, 0); q.setFromEuler(eu);
+              sTmp.set(rad, total / 3, rad);
+              m4.compose(p, q, sTmp);
+              levers.setMatrixAt(i, m4);
+              if (!c.big) {
+                tips.push([c.x, py + Math.cos(a) * (total - 0.0025),
+                  c.z + Math.sin(a) * (total - 0.0025)]);
+              }
+            }
+            levers.name = 'consoleSwitches';
+            levers.instanceMatrix.needsUpdate = true;
+            g.add(levers);
+            /* ④ 小拨杆的球头 */
+            if (tips.length) {
+              const tipMesh = new THREE.InstancedMesh(
+                new THREE.SphereGeometry(1, 10, 8), matCaps, tips.length);
+              for (let i = 0; i < tips.length; i++) {
+                p.set(tips[i][0], tips[i][1], tips[i][2]); q.identity();
+                sTmp.set(0.0042, 0.0042, 0.0042);
+                m4.compose(p, q, sTmp);
+                tipMesh.setMatrixAt(i, m4);
+              }
+              tipMesh.name = 'ckSwitchTips';
+              tipMesh.instanceMatrix.needsUpdate = true;
+              g.add(tipMesh);
+            }
           }
           if (swLevers.length) {
+            /* 大拨杆杆端的滚花帽（杆本体已在 consoleSwitches 里） */
             const mesh = new THREE.InstancedMesh(
-              new THREE.CylinderGeometry(0.0032, 0.0032, 0.028, 6), matRubber, swLevers.length);
+              new THREE.CylinderGeometry(0.0062, 0.0052, 0.0125, 10), matHwDark, swLevers.length);
             for (let i = 0; i < swLevers.length; i++) {
               const c = swLevers[i];
-              p.set(c.x, c.y + 0.014, c.z);
-              eu.set(0.42, 0, 0); q.setFromEuler(eu);
+              const a = c.tilt || 0.5;
+              const along = 0.0035 + 0.031 * 0.80;
+              p.set(c.x, c.y + along * Math.cos(a), c.z + along * Math.sin(a));
+              eu.set(a, 0, 0); q.setFromEuler(eu);
               m4.compose(p, q, s1);
               mesh.setMatrixAt(i, m4);
             }
@@ -2159,18 +2654,61 @@
             mesh.instanceMatrix.needsUpdate = true;
             g.add(mesh);
           }
-          if (swBreakers.length) {
-            const mesh = new THREE.InstancedMesh(
-              new THREE.CylinderGeometry(0.0075, 0.0075, 0.022, 8), matRubber, swBreakers.length);
-            for (let i = 0; i < swBreakers.length; i++) {
-              const c = swBreakers[i];
-              p.set(c.x, c.y + 0.011, c.z); q.identity();
-              m4.compose(p, q, s1);
+          /* ---- 护盖：红（左台）/ 黄（右台）翻盖 —— 铰链在前、尾端掀起 42° ---- */
+          const ckGuardFlap = function (list, rm, nm) {
+            if (!list.length) return;
+            const mesh = new THREE.InstancedMesh(ckGeo.flap, rm, list.length);
+            for (let i = 0; i < list.length; i++) {
+              const c = list[i];
+              p.set(c.x, c.y + 0.004, c.z - 0.022);
+              eu.set(-0.74, 0, 0); q.setFromEuler(eu);
+              sTmp.set(0.030, 0.005, 0.042);
+              m4.compose(p, q, sTmp);
               mesh.setMatrixAt(i, m4);
+              ckPut('ckSteel', 'box', matMetal, c.x, c.y + 0.002, c.z - 0.022,
+                0.032, 0.004, 0.008);
             }
-            mesh.name = 'consoleBreakers';
+            mesh.name = nm;
             mesh.instanceMatrix.needsUpdate = true;
             g.add(mesh);
+          };
+          if (swRedCaps.length) {
+            ckGuardFlap(swRedCaps, new THREE.MeshPhongMaterial({
+              color: 0xb03026, emissive: 0x1c0705, specular: 0x4a1712, shininess: 38, flatShading: true
+            }), 'consoleRedSwitches');
+          }
+          if (swYellowCaps.length) {
+            ckGuardFlap(swYellowCaps, matGuardY, 'ckYellowGuards');
+          }
+          /* ---- 断路器：六角锁环 + 锥柱体 + 白漆色带 + 顶帽；每 7 只拔出一只 ---- */
+          if (swBreakers.length) {
+            const nut = new THREE.InstancedMesh(
+              new THREE.CylinderGeometry(0.0106, 0.0116, 0.0042, 6), matHw, swBreakers.length);
+            const body = new THREE.InstancedMesh(
+              new THREE.CylinderGeometry(0.0062, 0.0074, 0.022, 10), matRubber, swBreakers.length);
+            const band = new THREE.InstancedMesh(
+              new THREE.CylinderGeometry(0.0066, 0.0068, 0.0030, 10), matPaintW, swBreakers.length);
+            const cap = new THREE.InstancedMesh(
+              new THREE.CylinderGeometry(0.0040, 0.0044, 0.0040, 10), matHwDark, swBreakers.length);
+            for (let i = 0; i < swBreakers.length; i++) {
+              const c = swBreakers[i];
+              const pull = (i % 7 === 3) ? 0.0055 : 0;
+              p.set(c.x, c.y + 0.0021, c.z); q.identity();
+              m4.compose(p, q, s1); nut.setMatrixAt(i, m4);
+              p.set(c.x, c.y + 0.014 + pull, c.z);
+              m4.compose(p, q, s1); body.setMatrixAt(i, m4);
+              p.set(c.x, c.y + 0.019 + pull, c.z);
+              m4.compose(p, q, s1); band.setMatrixAt(i, m4);
+              p.set(c.x, c.y + 0.0265 + pull, c.z);
+              m4.compose(p, q, s1); cap.setMatrixAt(i, m4);
+            }
+            nut.name = 'ckBreakerNuts'; body.name = 'consoleBreakers';
+            band.name = 'ckBreakerBands'; cap.name = 'ckBreakerCaps';
+            nut.instanceMatrix.needsUpdate = true;
+            body.instanceMatrix.needsUpdate = true;
+            band.instanceMatrix.needsUpdate = true;
+            cap.instanceMatrix.needsUpdate = true;
+            g.add(nut); g.add(body); g.add(band); g.add(cap);
           }
         })();
       }).call(this);
@@ -2497,6 +3035,21 @@
       const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.062, 0.075, 12), matRubber);
       boot.position.y = 0.038;
       stick.add(boot);
+      /* 【第 125 轮】杆座金属压环（静态件，进 ckSteel 实例批次，不新增 draw call）
+         + 防尘套四道波纹（合并成 1 个 Mesh） */
+      ckPut('ckSteel', 'cyl', matMetal, 0, 0.155, -0.60, 0.080, 0.008, 0.080);
+      (function () {
+        const parts = [];
+        const ring = [[0.022, 0.0532], [0.036, 0.0472], [0.050, 0.0412], [0.064, 0.0352]];
+        for (const rr of ring) {
+          const tg = new THREE.TorusGeometry(rr[1], 0.0040, 6, 20);
+          tg.rotateX(Math.PI * 0.5); tg.translate(0, rr[0], 0);
+          parts.push(tg);
+        }
+        const m = new THREE.Mesh(ckMerge(parts), matRubber);
+        m.name = 'ckStickBellows';
+        stick.add(m);
+      })();
       /* 杆身 */
       const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.020, 0.16, 10), matFrame);
       stem.position.y = 0.155;
@@ -2508,6 +3061,18 @@
       const grip = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.135, 0.062), matDark);
       grip.position.y = 0.052;
       gripG.add(grip);
+      /* 【第 125 轮】握把前面的四道指槽凸棱（合并成 1 个 Mesh，随握把一起动） */
+      (function () {
+        const parts = [];
+        for (const gy of [0.014, 0.032, 0.050, 0.068]) {
+          const cg = new THREE.CapsuleGeometry(0.0058, 0.040, 3, 8);
+          cg.rotateZ(Math.PI * 0.5); cg.translate(0, gy, -0.030);
+          parts.push(cg);
+        }
+        const m = new THREE.Mesh(ckMerge(parts), matRubber);
+        m.name = 'ckStickGripRidges';
+        gripG.add(m);
+      })();
       /* 握把顶端：圆头 + 红色投放按钮 */
       const top = new THREE.Mesh(new THREE.SphereGeometry(0.033, 12, 8), matDark);
       top.scale.set(1, 0.72, 1);
@@ -3017,10 +3582,41 @@
       /* ---- 坐垫：硬壳 + 软包（两层都厚，侧面看是一条连续的边） ---- */
       seat.add(box(0.60, 0.080, 0.70, matSeatFrame, [0, 0.270, 0.38]));
       seat.add(box(0.56, 0.100, 0.66, matSeat, [0, 0.350, 0.38]));
-      /* 坐垫前后两道压线（把一整块软包切成三段） */
-      for (const cz of [0.18, 0.56]) {
-        seat.add(box(0.545, 0.008, 0.012, matSeatFrame, [0, 0.402, cz]));
-      }
+      /* 【第 125 轮】坐垫两侧软包侧翼 + 头枕圆垫（合并成 1 个 Mesh）。
+         旧版只有一块平坐垫，侧看是一条直边；现在两侧鼓起，头枕前多一块圆垫。 */
+      (function () {
+        const parts = [];
+        for (const sx of [-1, 1]) {
+          const bg = new THREE.CapsuleGeometry(0.040, 0.52, 3, 8);
+          bg.rotateX(Math.PI * 0.5); bg.scale(1, 1.1, 1);
+          bg.translate(sx * 0.255, 0.392, 0.375);
+          parts.push(bg);
+        }
+        const hp = new THREE.CapsuleGeometry(0.070, 0.115, 4, 10);
+        hp.rotateZ(Math.PI * 0.5); hp.scale(1, 1, 0.78);
+        hp.rotateX(-0.20); hp.translate(0, 1.148, 0.585);
+        parts.push(hp);
+        const m = new THREE.Mesh(ckMerge(parts), matSeat);
+        m.name = 'ckSeatCushions';
+        seat.add(m);
+      })();
+      /* 坐垫前后两道圆滚边（把一整块软包切成三段） + 两条纵向中缝（合并成 1 个 Mesh） */
+      (function () {
+        const parts = [];
+        for (const cz of [0.18, 0.56]) {
+          const pg = new THREE.CapsuleGeometry(0.0045, 0.535, 3, 8);
+          pg.rotateZ(Math.PI * 0.5); pg.translate(0, 0.402, cz);
+          parts.push(pg);
+        }
+        for (const cx2 of [-0.11, 0.11]) {
+          const pg2 = new THREE.CapsuleGeometry(0.0036, 0.54, 3, 8);
+          pg2.rotateX(Math.PI * 0.5); pg2.translate(cx2, 0.402, 0.39);
+          parts.push(pg2);
+        }
+        const m = new THREE.Mesh(ckMerge(parts), matSeatFrame);
+        m.name = 'ckSeatPiping';
+        seat.add(m);
+      })();
 
       /* ---- 靠背：整体后倾 15°，用一个小 Group 承载所有贴面细节 ---- */
       const backG = new THREE.Group();
@@ -3042,6 +3638,10 @@
       /* 弹射标识：红牌（远看是一个红点） */
       backG.add(box(0.075, 0.034, 0.008,
         new THREE.MeshBasicMaterial({ color: 0xa8342c }), [0.155, 0.285, -0.075]));
+      /* 第 125 轮：靠背正中、两条肩带之间一块 "EJECTION" 黄黑警示铭牌（图集
+         第 62 格）。坐标 = backG 局部 (x=0, y=0.19, z=−0.0785) 换算到世界；
+         放在 y=0.19 是因为再往上会被颈托块（y≈0.92 起）挡住。 */
+      ckLabelBack(62, 0, 0.9034, 0.5753, 0.115, 0.0192, -0.26, true);
       /* 背面结构：两根竖梁 + 三道横撑 + 伞包（回头看到的就是这一层） */
       for (const sx of [-1, 1]) {
         backG.add(box(0.040, 0.68, 0.030, matSeatMetal, [sx * 0.225, 0, 0.100]));
@@ -3061,14 +3661,30 @@
         seat.add(box(0.030, 0.22, 0.15, matSeatFrame, [sx * 0.168, 1.145, 0.655], [-0.20, 0, 0]));
       }
 
-      /* ---- 五点式安全带（只做视觉，不模拟） ---- */
+      /* ---- 五点式安全带（只做视觉，不模拟） ----
+         【第 125 轮】每条肩带自带一个金属调节扣 + 肩垫（不再是一条光板）。 */
       for (const sx of [-1, 1]) {
-        const strap = box(0.062, 0.58, 0.028, matStrap, [sx * 0.125, 0.78, 0.512]);
-        strap.rotation.x = -0.25;
-        strap.rotation.z = -sx * 0.10;
-        seat.add(strap);
+        const sg = new THREE.Group();
+        sg.position.set(sx * 0.125, 0.78, 0.512);
+        sg.rotation.x = -0.25;
+        sg.rotation.z = -sx * 0.10;
+        sg.add(box(0.062, 0.58, 0.028, matStrap, [0, 0, 0]));
+        sg.add(box(0.082, 0.034, 0.038, matSeatMetal, [0, 0.135, 0]));   // 金属调节扣框
+        sg.add(box(0.050, 0.014, 0.042, matSeatFrame, [0, 0.135, 0]));   // 扣内中梁
+        sg.add(box(0.074, 0.115, 0.036, matSeat, [0, 0.030, 0]));        // 肩垫
+        seat.add(sg);
       }
       seat.add(box(0.10, 0.08, 0.05, matSeatMetal, [0, 0.455, 0.500]));   // 腰扣
+      /* 中央快卸锁：圆盘 + 中心旋钮（两件合并成 1 个 Mesh，第 125 轮） */
+      (function () {
+        const d1 = new THREE.CylinderGeometry(0.030, 0.032, 0.012, 16);
+        d1.rotateX(Math.PI * 0.5); d1.translate(0, 0.462, 0.483);
+        const d2 = new THREE.CylinderGeometry(0.018, 0.020, 0.010, 12);
+        d2.rotateX(Math.PI * 0.5); d2.translate(0, 0.462, 0.474);
+        const m = new THREE.Mesh(ckMerge([d1, d2]), matSeatMetal);
+        m.name = 'ckSeatBuckle';
+        seat.add(m);
+      })();
       seat.add(box(0.44, 0.045, 0.026, matStrap, [0, 0.408, 0.505]));     // 腰带
       /* 腿带：**平铺在坐垫面上**。
          旧版是两块 0.22 m 高、绕 X 倾 31° 的薄板立在坐垫上方 ——
@@ -3134,6 +3750,10 @@
           g.add(latch);
         }
       }
+
+      /* 【第 125 轮】把整轮新增的"小五金"实例批次 + 铭牌合并网格挂进座舱（最后统一 flush）。
+         之前各处只是 ckPut / ckLabelUp 记账，到这里一次性建 InstancedMesh（约 13 个 draw call）。 */
+      ckFlush(g);
 
       this.group = g;
       return g;
