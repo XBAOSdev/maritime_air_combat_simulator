@@ -2344,6 +2344,26 @@
       arch.name = 'canopyArch';
       arch.position.set(0, SILL, ARCH_Z);
       g.add(arch);
+      /* ---- 拱框铆钉（第 117 轮）----
+         座舱拱框原来是一根光溜的圆管。真机的框缘是一排铆钉/螺钉 ——
+         沿拱每 9° 一颗，半径略大于管面（0.68 + 0.024），
+         用 InstancedMesh 一次画完（1 个 draw call，不堆 21 个 Mesh）。 */
+      {
+        const nR = 21;
+        const riv = new THREE.InstancedMesh(
+          new THREE.SphereGeometry(0.0085, 6, 5), matMetal, nR);
+        const m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
+        const pv = new THREE.Vector3(), s1 = new THREE.Vector3(1, 1, 1);
+        for (let i = 0; i < nR; i++) {
+          const th = (i / (nR - 1)) * Math.PI;
+          pv.set(Math.cos(th) * 0.704, SILL + Math.sin(th) * 0.704, ARCH_Z);
+          m4.compose(pv, q, s1);
+          riv.setMatrixAt(i, m4);
+        }
+        riv.name = 'canopyArchRivets';
+        riv.instanceMatrix.needsUpdate = true;
+        g.add(riv);
+      }
 
       /* ---- 主仪表板：实时画面 ----
          尺寸与位置沿用上一轮的结论（整块上移 0.08 后底边视线俯角 34.0°，
@@ -2633,6 +2653,11 @@
       const sideH = HUD_H - HUD_CH;
       hudFrame.add(box(RIB, sideH, RIB, matDark, [-GHW, -GHH + sideH * 0.5, 0]));
       hudFrame.add(box(RIB, sideH, RIB, matDark, [GHW, -GHH + sideH * 0.5, 0]));
+      /* 【第 117 轮】玻璃下角两只金属压块（真机 HUD 玻璃夹在底座上） */
+      for (const sx of [-1, 1]) {
+        hudFrame.add(box(0.024, 0.016, 0.018, matMetal,
+          [sx * (GHW - 0.004), -GHH + 0.006, 0]));
+      }
       hudUnit.add(hudFrame);
       g.add(hudUnit);
 

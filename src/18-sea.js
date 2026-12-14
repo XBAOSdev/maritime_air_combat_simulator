@@ -30,16 +30,87 @@
   const _eul = new THREE.Euler();
   const _camM = new THREE.Matrix4();
 
+  /* ------------------------------------------------------------ 舰体纹理（第 117 轮）
+     旧版舷侧是纯色 Phong + flatShading：一整片平灰，没有水线、锈迹、板缝 ——
+     远看像塑料模型。这里用一张程序化 canvas 贴图补上真实军舰的表面特征：
+       · 底部防污漆（暗红棕）、水线漆带（近黑）、干舷灰；
+       · 竖向锈迹（从甲板边缘/焊缝往下流的棕锈，强弱不一）；
+       · 横向焊缝 + 竖向板缝 + 细噪点（压掉"平涂"感）；
+       · 顶缘一条高光（甲板折边）。
+     贴图按 (z, y) 参数化，沿舰长重复 3 次；hullGeometry 里补了 uv。
+     同一张画布按阵营换底色（敌偏灰绿、我偏蓝灰）。 */
+  let _hullTexCache = null;
+  function hullTexture() {
+    if (_hullTexCache) return _hullTexCache;
+    const mk = function (base, rust, band) {
+      const cv = document.createElement('canvas');
+      cv.width = 256; cv.height = 128;
+      const g = cv.getContext('2d');
+      g.fillStyle = base; g.fillRect(0, 0, 256, 128);
+      /* 干舷：上浅下深的一点渐变（受光方向） */
+      const gr = g.createLinearGradient(0, 0, 0, 128);
+      gr.addColorStop(0, 'rgba(255,255,255,0.10)');
+      gr.addColorStop(0.55, 'rgba(0,0,0,0.0)');
+      gr.addColorStop(1, 'rgba(0,0,0,0.22)');
+      g.fillStyle = gr; g.fillRect(0, 0, 256, 128);
+      /* 水线带：底部 12% 是防污漆，上面一条近黑的水线漆 */
+      g.fillStyle = band; g.fillRect(0, 110, 256, 18);
+      g.fillStyle = 'rgba(12,14,14,0.92)'; g.fillRect(0, 103, 256, 9);
+      /* 板缝：横向焊缝 3 条 */
+      g.strokeStyle = 'rgba(0,0,0,0.18)'; g.lineWidth = 1;
+      for (const y of [30, 58, 82]) { g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke(); }
+      /* 竖向板缝（错开）+ 锈迹 */
+      let seed = 12345;
+      const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+      for (let i = 0; i < 26; i++) {
+        const x = Math.floor(rnd() * 256);
+        g.fillStyle = 'rgba(0,0,0,0.16)';
+        g.fillRect(x, 0, 1, y0(rnd()));
+        /* 锈：从一条焊缝往下流，宽度 1~3，长短不一 */
+        if (rnd() < 0.55) {
+          const top = 6 + rnd() * 40, len = 18 + rnd() * 55;
+          const rg = g.createLinearGradient(0, top, 0, top + len);
+          rg.addColorStop(0, rust); rg.addColorStop(1, 'rgba(120,70,40,0)');
+          g.fillStyle = rg;
+          g.fillRect(x + 1, top, 1 + Math.floor(rnd() * 2), len);
+        }
+      }
+      function y0(t) { return 20 + t * 60; }
+      /* 细噪点 */
+      for (let i = 0; i < 900; i++) {
+        g.fillStyle = rnd() < 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.05)';
+        g.fillRect(rnd() * 256, rnd() * 128, 1, 1);
+      }
+      /* 顶缘高光 */
+      g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(0, 0, 256, 2);
+      const t = new THREE.CanvasTexture(cv);
+      t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+      t.anisotropy = 4;
+      return t;
+    };
+    _hullTexCache = {
+      enemy: mk('#5b6663', 'rgba(126,72,40,0.42)', '#5a2f2a'),
+      ally:  mk('#5f6d73', 'rgba(120,74,45,0.38)', '#60322c')
+    };
+    return _hullTexCache;
+  }
+
   /* ------------------------------------------------------------ 材质 */
   let M = null;
   function mats() {
     if (M) return M;
     M = {
       hull: new THREE.MeshPhongMaterial({
-        color: 0x59635f, specular: 0x1e2426, shininess: 24, flatShading: true
+        color: 0xffffff, map: hullTexture().enemy,
+        specular: 0x1e2426, shininess: 24, flatShading: true
       }),
       hullAlly: new THREE.MeshPhongMaterial({
-        color: 0x5d6b70, specular: 0x20282b, shininess: 24, flatShading: true
+        color: 0xffffff, map: hullTexture().ally,
+        specular: 0x20282b, shininess: 24, flatShading: true
+      }),
+      /* 舰桥玻璃（第 117 轮）：深蓝黑 + 强高光，读作玻璃而不是黑洞 */
+      glass: new THREE.MeshPhongMaterial({
+        color: 0x0d1a22, specular: 0x9fc4d8, shininess: 160
       }),
       deck: new THREE.MeshPhongMaterial({ color: 0x353d3b, specular: 0x111416, shininess: 8 }),
       deckCv: new THREE.MeshPhongMaterial({ color: 0x2b3130, specular: 0x0e1112, shininess: 6 }),
@@ -443,7 +514,13 @@
       ]);
     }
     const pos = [];
-    const push = (p, z) => pos.push(p[0], p[1], z);
+    /* 【第 117 轮】给舰体加 uv：u 沿舰长（重复 3 次），v = 高度（0 水线 → 1 甲板）。
+       配套 hullTexture()：水线漆带 / 锈迹 / 板缝都画在这张图上。 */
+    const uvs = [];
+    const push = (p, z) => {
+      pos.push(p[0], p[1], z);
+      uvs.push(z / (len * 0.5) * 1.5, p[1] / height);
+    };
     for (let i = 0; i < n - 1; i++) {
       const A = rings[i], B = rings[i + 1];
       const zA = plan[i].z, zB = plan[i + 1].z;
@@ -460,6 +537,7 @@
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     g.computeVertexNormals();
     return g;
   }
@@ -1361,6 +1439,31 @@
         0, D + 17.8 * kH, bz - L * 0.026);
       arr.rotation.x = 0.26;
       add(new THREE.BoxGeometry(B * 0.34, 0.22, 0.22), M2.gun, 0, D + 19.2 * kH, bz - L * 0.020);
+
+      /* ---- 舰桥窗格（第 117 轮）：原来只一条黑带，现在一扇扇玻璃 ---- */
+      {
+        const wy = D + 7.75 * kH;
+        const wl = L * 0.112, wb = B * 0.44;
+        const n = 7;
+        for (let i = 0; i < n; i++) {
+          const wx = (i / (n - 1) - 0.5) * wb;
+          const win = add(new THREE.BoxGeometry(wb / n * 0.62, 0.62, 0.12), M2.glass,
+            wx, wy, bz - L * 0.008 - wl * 0.5);
+          win.rotation.x = -0.12;
+        }
+      }
+      /* 鞭状天线 ×3 + 横桁（越细越像真船，别太粗） */
+      for (const dx of [-B * 0.06, 0, B * 0.055]) {
+        add(new THREE.CylinderGeometry(0.05, 0.09, 6.2 * kH, 4), M2.dark,
+          dx, D + 20.5 * kH, bz - L * 0.020);
+      }
+      add(new THREE.BoxGeometry(B * 0.30, 0.14, 0.14), M2.dark,
+        0, D + 18.9 * kH, bz - L * 0.022);
+      /* 舰桥两侧的信号旗箱（两个小方块） */
+      for (const sx of [-1, 1]) {
+        add(new THREE.BoxGeometry(0.5, 0.9, 1.6), M2.gun,
+          sx * B * 0.24, D + 8.2 * kH, bz + L * 0.055);
+      }
 
       /* 后部机库（同样带收分）+ 机库顶深色檐口 */
       add(taperGeo(B * 0.56, B * 0.52, 4.6 * kH, L * 0.120, L * 0.110), M2.super, 0, D, L * 0.185);
