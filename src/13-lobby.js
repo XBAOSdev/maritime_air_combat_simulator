@@ -40,7 +40,7 @@
     battleThrottle: false,// 战斗油门（B 包：自动管理油门，仅触屏，默认关）
     touchLayout: 'ergo',  // 触控布局：ergo 人体工学（默认）/ classic 经典五键竖排
     leftHanded: false,    // 镜像操控：整套触控左右互换
-    trailQuality: 'auto'  // 航迹云画质：auto 按设备（触屏=低 键鼠=中），绝不默认"精致"
+    trailQuality: 'ultra' // 航迹云画质：第 118 轮起默认 = 极致（用户要求默认也用最细）
   };
 
   function $(id) { return document.getElementById(id); }

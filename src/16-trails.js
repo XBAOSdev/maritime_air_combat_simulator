@@ -454,7 +454,8 @@
       var C = CFG.trail;
       var q = this._wantQuality || C.defaultQuality || 'auto';
       if (q === 'auto') {
-        q = 'fine';        // 全设备默认精细档（不再按触屏/键鼠区分）
+        /* 【第 118 轮】auto 也解析到极致（用户：默认就用极致） */
+        q = 'ultra';
       }
       /* 旧三档（low/medium/high）→ 新基础档：老玩家的本地设置平滑迁移 */
       if (q === 'low' || q === 'medium' || q === 'high') q = 'basic';

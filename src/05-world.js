@@ -31,7 +31,12 @@
     'varying vec3 vWorldPosition;',
     'void main() {',
     '  vec4 wp = modelMatrix * vec4(position, 1.0);',
-    '  vWorldPosition = wp.xyz - cameraPosition;',
+    /* 【第 118 轮】方向自带于球面顶点坐标（本地 position，球心=原点）——
+       旧版用 wp − cameraPosition：它要求"穹顶这一帧已经被挪到相机位置"。
+       World.update 每帧会挪，但只要有谁移动了相机却没走 update
+       （截图脚本、吊舱相机…），穹顶就偏离相机 → 天空出现一块**黑楔形**
+       （h<0 被 mix 成 uBottom 的黑）。改用本地方向后，穹顶在哪儿都一样。 */
+    '  vWorldPosition = position;',
     '  gl_Position = projectionMatrix * viewMatrix * wp;',
     '}'
   ].join('\n');

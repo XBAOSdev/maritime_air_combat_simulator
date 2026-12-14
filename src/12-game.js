@@ -1651,6 +1651,11 @@
 
     render(dt) {
       const r = this.renderer;
+      /* 【第 118 轮】天空穹顶必须始终以**当前相机**为球心：
+         任何绕过 World.update 的相机移动（吊舱、截图脚本…）都会让穹顶偏心，
+         远侧被远裁面切掉 → 天空出现一块黑楔形（实测由射线检测定位到 sky）。
+         World.update 里本来就有这一行，这里在 render 时再兜一次底（幂等）。 */
+      if (AC.World && AC.World._sky) AC.World._sky.position.copy(this.camera.position);
       /* 侦察吊舱先渲（低清 RenderTarget），再渲主画面 ——
          主画面不能被 setRenderTarget 打断，先出吊舱帧再回主目标。 */
       if (AC.Cockpit && AC.Cockpit.updateRecon) AC.Cockpit.updateRecon(dt, this);

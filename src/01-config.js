@@ -240,7 +240,11 @@
            cap 留了 4 倍余量。 */
         basic: { planeInterval: 0.20, missileInterval: 0.13, planeCross: 4.6, missileCross: 2.0, segOverlap: 2.5, life: 12, fade: 2, cap: 6400 },
         fine:  { planeInterval: 0.14, missileInterval: 0.10, planeCross: 4.2, missileCross: 1.8, segOverlap: 2.0, life: 12, fade: 2, cap: 9600 },
-        ultra: { planeInterval: 0.11, missileInterval: 0.08, planeCross: 3.8, missileCross: 1.6, segOverlap: 1.6, life: 12, fade: 2, cap: 12800 }
+        /* 【第 118 轮·极致再加密】用户：航迹云看起来"一节一节的"。
+           采样间隔 0.11 → 0.075（每段长度 ×0.68，折线感更弱）、
+           纵向重叠 1.6 → 2.4 m（相邻段的淡出区互补更长，接缝处不再一条亮带）、
+           池子 12800 → 16000 容纳更密的采样。 */
+        ultra: { planeInterval: 0.075, missileInterval: 0.06, planeCross: 3.8, missileCross: 1.6, segOverlap: 2.4, life: 12, fade: 2, cap: 16000 }
       }
     },
 
