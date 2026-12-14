@@ -1345,9 +1345,19 @@
          ⚠ 位置必须在弹射位（+0.30L）**后方**：飞机朝 −Z 飞，尾喷口对着
            舰艉，挡板在尾部升起。旧版画在飞机前方，第一人称看着像要撞墙。 */
       for (const laneX of [-22, -11]) {
+        /* 【第 120 轮】朝向修正：旧版 rotation.x = −0.42 → 顶缘朝 **−Z（舰艏/
+           飞机）** 倾，等于挡板往飞机头上盖。真机的 JBD 是绕**舰艉侧**铰链抬起，
+           顶缘朝 +Z（舰艉）后倾，把喷流"兜"起来往上拐。改成 +0.42。
+           顺手补：铰链横梁 + 两条加强筋，不再是一块光板。 */
         const j = add(new THREE.BoxGeometry(14, 9.5, 1.0), M2.gun,
           laneX, DY + 4.4, L * 0.352);
-        j.rotation.x = -0.42;
+        j.rotation.x = 0.42;
+        add(new THREE.BoxGeometry(15, 0.5, 1.4), M2.dark, laneX, DY + 0.25, L * 0.352 + 1.4);
+        for (const ox of [-4.6, 4.6]) {
+          const rib = add(new THREE.BoxGeometry(0.6, 9.0, 1.3), M2.dark,
+            laneX + ox, DY + 4.4, L * 0.352 - 0.1);
+          rib.rotation.x = 0.42;
+        }
       }
 
       /* ---------------- 舰艏 / 舰艉细节 ---------------- */

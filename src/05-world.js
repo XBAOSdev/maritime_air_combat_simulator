@@ -2461,6 +2461,8 @@
 
       const mat = new THREE.ShaderMaterial({
         uniforms: {
+          /* 【第 120 轮·回退】第 119/120 轮的径向绒球贴图看起来像"一个个球拼起来"，
+             没达到拟真门槛 —— 按用户要求回到原始 cloudPuff 贴图。 */
           uMap: { value: AC.TX.cloudPuff() },
           uMaxAng: { value: pc.maxAng === undefined ? 0.38 : pc.maxAng },
           uInside: { value: 0 },      // 每帧喂 cloudFactor × insideFade

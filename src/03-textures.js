@@ -276,6 +276,35 @@
     g.putImageData(img, 0, 0);
   }
 
+  /* ---- 径向对称绒球（第 119 轮·极致粒子云专用）----
+     旧的 cloudPuff 内部叠了 3.8 周期的**值噪声**（轴对齐网格）：
+       · 它有方向性 → 公告板转起来，花纹在屏幕上打转（"云一直朝着玩家"）；
+       · 放大到几百米 → 那层噪声就是一片可见的马赛克网格。
+     这张只取决于半径 rr（没有任何角度方向特征）：转动时逐像素不变；
+     内部也不放噪声纹理，明暗/稀密交给 3000+ 粒子的相互叠加与烘焙光照。
+     外圈一路平滑羽化到 0 → 没有硬边。 */
+  function drawCloudPuffRadial(g, w, h) {
+    const img = g.createImageData(w, h);
+    const d = img.data;
+    for (let y = 0; y < h; y++) {
+      const v = (y + 0.5) / h;
+      for (let x = 0; x < w; x++) {
+        const u = (x + 0.5) / w;
+        const i = (y * w + x) * 4;
+        const dx = (u - 0.5) * 2, dy = (v - 0.5) * 2;
+        const rr = Math.sqrt(dx * dx + dy * dy);
+        /* 【第 120 轮】边缘收紧：上一版整片都在羽化（1-rr/0.98 再平方）→
+           看起来像蒙了一层毛玻璃。现在只有最外 30% 半径羽化，
+           内部保持实：core = 1 (rr<0.66) → 0 (rr≥0.98)。 */
+        let a = (0.98 - rr) / 0.32;
+        a = a <= 0 ? 0 : (a >= 1 ? 1 : a * a * (3 - 2 * a));
+        d[i] = 255; d[i + 1] = 255; d[i + 2] = 255;
+        d[i + 3] = U.clamp01(a) * 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+  }
+
   /* ---- 写实积云（「极致」材质专用）----
    * 【为什么不能沿用上面那张】
    *   上面那张是 30 个 'lighter' 径向亮斑叠出来的 —— 每个亮斑中心一样白，
@@ -850,6 +879,7 @@
     /* 粒子云的单片绒球（极致档）：接近各向同性的软边白斑。
        不进 preload —— 谁调用谁生成。 */
     cloudPuff() { return gen('cloudP', 256, 256, drawCloudPuff, {}); },
+    cloudPuffRadial() { return gen('cloudPR', 128, 128, drawCloudPuffRadial, {}); },
     /* 云影：铺在海面的柔边暗斑（只给 alpha，颜色由材质给） */
     cloudShadow() { return gen('cloudSh', 256, 256, drawCloudShadow, {}); },
     /* 高空云层的密度图：必须 repeat（超大水平面片 + 高平铺） */
