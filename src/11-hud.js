@@ -1742,21 +1742,22 @@
         }
       }
 
-      /* 第 141 轮：联机补给区域（以地图中心为圆心，半径 2200m）在原版 HUD 雷达上画绿色虚线环。 */
+      /* 第 142 轮：海岸线联机两个阵营出生点各有半径 3600m 的补给圈（绿色虚线，半透明）。 */
       if (AC.MP && AC.MP.Battle && AC.MP.Battle.isActive && AC.MP.Battle.isActive() && player && player.pos) {
-        const _sr = 2200;
-        _v.set(-player.pos.x, 0, -player.pos.z).applyQuaternion(_qi);
-        const _sx = cx + (_v.x / range) * R, _sy = cy + (_v.z / range) * R, _sw = (_sr / range) * R;
-        if (isFinite(_sx) && isFinite(_sy) && isFinite(_sw)) {
-          ctx.save();
-          ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
-          ctx.strokeStyle = 'rgba(126, 226, 152, 0.82)';
-          ctx.lineWidth = 1.3 * S;
-          ctx.setLineDash([3 * S, 3 * S]);
+        const _zones = [[-2200, -3200], [2200, 3000]], _sr = 3600;
+        ctx.save();
+        ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
+        ctx.strokeStyle = 'rgba(126, 226, 152, 0.72)';
+        ctx.lineWidth = 1.3 * S;
+        ctx.setLineDash([3 * S, 3 * S]);
+        for (let _zi = 0; _zi < _zones.length; _zi++) {
+          _v.set(_zones[_zi][0] - player.pos.x, 0, _zones[_zi][1] - player.pos.z).applyQuaternion(_qi);
+          const _sx = cx + (_v.x / range) * R, _sy = cy + (_v.z / range) * R, _sw = (_sr / range) * R;
+          if (!isFinite(_sx) || !isFinite(_sy) || !isFinite(_sw)) continue;
           ctx.beginPath(); ctx.arc(_sx, _sy, _sw, 0, Math.PI * 2); ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.restore();
         }
+        ctx.setLineDash([]);
+        ctx.restore();
       }
 
       let nearest = null, nearestD = Infinity;

@@ -286,7 +286,7 @@
     var endBtn = document.getElementById('mpMenuEnd'); if (endBtn) endBtn.style.display = B.role === 'host' ? '' : 'none';
   }
   function setupMenuState() {
-    B.menuOpen = false; B.lats = { host: 0 }; B.rtt = {}; B.pingAcc = 0; B.pingSent = 0; B.supplyArmed = false; B.supplyWarned = false; B.killsBy = { host: 0 }; B.myKills = 0;
+    B.menuOpen = false; B.lats = { host: 0 }; B.rtt = {}; B.pingAcc = 0; B.pingSent = 0; B.supplyArmed = false; B.supplyWarned = false; B.killsBy = { host: 0 }; B.myKills = 0; B.spawnPlaced = false;
     ensureMenu(); var m = document.getElementById('mpMatchMenu'); if (m) m.classList.add('hidden');
     var tp = document.getElementById('tcPause'); if (tp && !tp._mpOld) { tp._mpOld = tp.textContent; tp.textContent = '☰ 菜单'; }
   }
@@ -302,7 +302,7 @@
     AC.Game._mpBattle = B;
     setupHostHandlers();
     try {
-      AC.Game.startGame(B.period === 'night' ? 'night' : 'day', 'air');
+      AC.Game.startGame(B.period === 'night' ? 'night' : 'day', 'coast');
     } catch (e) {
       B.error = 'startGame: ' + e.message; B.active = false; AC.Game._mpBattle = null; if (room) room.classList.remove('hidden'); return false;
     }
@@ -319,7 +319,7 @@
     var room = document.getElementById('mpRoom'); if (room) room.classList.add('hidden');
     AC.Game._mpBattle = B;
     setupGuestHandlers();
-    try { AC.Game.startGame(B.period === 'night' ? 'night' : 'day', 'air'); } catch (e) { B.error = 'startGuest: ' + e.message; B.active = false; AC.Game._mpBattle = null; if (room) room.classList.remove('hidden'); return false; }
+    try { AC.Game.startGame(B.period === 'night' ? 'night' : 'day', 'coast'); } catch (e) { B.error = 'startGuest: ' + e.message; B.active = false; AC.Game._mpBattle = null; if (room) room.classList.remove('hidden'); return false; }
     return true;
   }
 
@@ -374,6 +374,7 @@
     var el = document.getElementById('mpRespawn'); if (el) { el.style.display = 'none'; el.innerHTML = ''; }
     try {
       if (AC.Player && AC.Player.reset) AC.Player.reset();
+      if (AC.Player) placeLocalSpawn();
       if (AC.Game) { AC.Game._pullArmed = false; if (AC.Game.setBlackout) AC.Game.setBlackout(false); AC.Game.setState('playing'); }
       if (AC.Audio && AC.Audio.resume) AC.Audio.resume();
     } catch (e) { B.error = 'respawn: ' + e.message; }
@@ -381,17 +382,20 @@
   function onLocalDeath() { startRespawn(); }
   function onDeathTimer() { if (!B.respawning) startRespawn(); }
 
-  /* 第 141 轮新增：出生点附近的大补给区（以原版地图中心为圆心，半径 2200m）。
-     规则：初始在区内不补给；飞出补给区后标记 armed，再飞回区内即按原版对海补给同一套方式
-     回满机体、导弹、干扰弹、能量、机炮热量。只在本地原版 Player 上执行，房主/访客各自的本机玩家均生效。 */
-  var SUPPLY_RADIUS = 2200;
+  /* 第 142 轮：海岸线地图上两个阵营的出生点各自有一个补给圈。
+     半径 3600m，小于原版近防炮射程 5200m；比原单圈 2200m 大，但两个出生点之间不重叠。
+     规则仍是：初始在区内不补给，飞出本阵营补给圈再飞回才补给。 */
+  var SUPPLY_RADIUS = 3600;
+  var FACTION_SPAWNS = { A: { x: -2200, y: 1300, z: -3200 }, B: { x: 2200, y: 1000, z: 3000 } };
+  function myTeam() { return playerFaction(sec(), B.selfId) === 'B' ? 'B' : 'A'; }
   function updateSupplyZone() {
     var P = AC.Player; if (!P) return;
-    var dx = P.pos.x, dz = P.pos.z;
+    var zone = FACTION_SPAWNS[myTeam()];
+    var dx = P.pos.x - zone.x, dz = P.pos.z - zone.z;
     var inside = (dx * dx + dz * dz) <= SUPPLY_RADIUS * SUPPLY_RADIUS;
     if (!inside) {
       B.supplyArmed = true;
-      if (!B.supplyWarned) { B.supplyWarned = true; if (AC.MP && AC.MP.toast) AC.MP.toast('已离开补给区，返回出生点附近即可补给'); }
+      if (!B.supplyWarned) { B.supplyWarned = true; if (AC.MP && AC.MP.toast) AC.MP.toast('已离开补给区，返回本阵营出生点附近即可补给'); }
       return;
     }
     if (!B.supplyArmed) return;
@@ -404,6 +408,19 @@
     P.heat = 0; P.overheated = false;
     if (AC.Audio && AC.Audio.uiConfirm) AC.Audio.uiConfirm();
     if (AC.MP && AC.MP.toast) AC.MP.toast('补给完成，机体修复，弹药已满');
+  }
+  /* 把本机原版 Player 放到本阵营出生点并朝向地图中央；只在联机地图使用。 */
+  function placeLocalSpawn() {
+    var P = AC.Player; if (!P) return;
+    var sp = FACTION_SPAWNS[myTeam()];
+    P.pos.set(sp.x, sp.y, sp.z);
+    var yaw = Math.atan2(-(0 - sp.x), -(0 - sp.z));
+    P.quat.setFromEuler(new THREE.Euler(0.03, yaw, 0, 'YXZ'));
+    P.forward.set(0, 0, -1).applyQuaternion(P.quat);
+    P.right.set(1, 0, 0).applyQuaternion(P.quat);
+    P.up.set(0, 1, 0).applyQuaternion(P.quat);
+    P.velDir.copy(P.forward); P.burnUp.copy(P.forward).negate();
+    P.speed = 240; P.throttle = 0.68;
   }
 
   /* 第 139 轮：房主按房间 AI 数量，用原版 spawnEnemy/spawnAlly 生成原版 AI（原版机模 + 原版 AI）。
@@ -429,6 +446,7 @@
   function update(dt) {
     if (!B.active) return;
     var S = sec(); if (!S) return;
+    if (!B.spawnPlaced && AC.Game && AC.Game.state === 'playing' && AC.Player) { B.spawnPlaced = true; placeLocalSpawn(); }
     if (B.respawning) updateRespawn(); else updateSupplyZone();
     if (B.role === 'host' && !B.aiSpawned && AC.Game && AC.Game.state === 'playing') spawnAiFromSettings(S);
     // 更新远端代理

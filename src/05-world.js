@@ -1690,7 +1690,7 @@
        ⚠ 必须走 _forceRebuild：setMaterialQuality 的早退条件（材质档没变）
          会把这次重建吞掉，表现就是"进了海战地图还有岛"。 */
     setTheater(t) {
-      const want = (t === 'sea') ? 'sea' : 'islands';
+      const want = (t === 'sea') ? 'sea' : (t === 'coast' ? 'coast' : 'islands');
       if (this._islandCountBase === undefined) {
         this._islandCountBase = CFG.world.islandCount || 26;
         this._arenaBase = {
@@ -1701,7 +1701,7 @@
       }
       if (this.theater === want) return want;
       this.theater = want;
-      CFG.world.islandCount = (want === 'sea') ? 0 : this._islandCountBase;
+      CFG.world.islandCount = (want === 'sea' || want === 'coast') ? 0 : this._islandCountBase;
       /* 【第 47 轮】对海的战场尺度必须跟着舰队间距放大：
          两支舰队拉到 ±4800 之后，旧的 aiArenaRadius=5200 会把刚起飞的
          舰载机立刻夹回圆心附近（表现为"敌机一出甲板就拐弯往回飞"），
@@ -1986,38 +1986,44 @@
       this._islandUltraMat = ultra ? matIsland : null;
 
       const R = CFG.world.mapRadius;
-      const count = CFG.world.islandCount;
+      const coast = this.theater === 'coast';
+      /* 第 142 轮：联机海岸线 theater。海面、天空、光照、云仍由上面的原版 _buildSea/
+         _buildSky/_buildLights 构建；陆地在原版 _buildIslands 流程里用同一套 makeIslandGeometry
+         与原版材质/沙滩/浅海裙/树生成，不新建第二套水体或渲染管线。 */
+      const COAST_PARTS = [
+        [-5000, -3200, 1250, 280], [-3600, -3300, 1350, 340], [-2100, -3350, 1400, 370],
+        [-600, -3380, 1350, 310], [900, -3360, 1400, 380], [2400, -3300, 1350, 330],
+        [3900, -3180, 1300, 300], [5200, -3050, 1100, 250],
+        [-4300, -4500, 1550, 460], [-2700, -4600, 1650, 500], [-900, -4650, 1650, 480],
+        [900, -4620, 1650, 520], [2700, -4550, 1600, 460], [4300, -4400, 1400, 380],
+        [-3100, -5800, 1850, 580], [-1100, -5950, 1950, 620], [1100, -5900, 1950, 620],
+        [3200, -5700, 1750, 540]
+      ];
+      const count = coast ? COAST_PARTS.length : CFG.world.islandCount;
       const parts = [];
       const q = ISLAND_Q[tier] || ISLAND_Q.fine;
       /* 固定种子：三档、任意次重建拿到的都是**同一片群岛**
          （否则切材质会把玩家瞬移到山体里，撞地判定也对不上）。 */
       const irand = makeDetRand(0x5eed1a37);
       for (let i = 0; i < count; i++) {
-        const ang = (i / count) * TAU + irand(-0.14, 0.14);
-        const dist = irand(0.20, 1.0) * R;
-        const x = Math.cos(ang) * dist;
-        const z = Math.sin(ang) * dist;
-        if (Math.sqrt(x * x + z * z) < 900) continue;     // 出生点净空
-
-        const radius = irand(320, 1250) * (dist > 5000 ? 1.35 : 1.0);
-        let height = irand(95, 620) * (radius > 800 ? 1.25 : 0.85);
-        /* 高度下限与半径挂钩：否则会抽出"半径 1600m / 高 120m"的薄饼岛，
-           它的坡面本身接近水平，水线附近必然出现一圈近乎水平的宽裙边，
-           又会和海面抢深度值（闪动）。0.22 大约对应 12° 的最低平均坡角，
-           既保证外形是"岛/山"而不是"碟子"，也不再产生贴海的水平裙边。 */
-        height = Math.max(height, radius * 0.22);
-
-        const geo = makeIslandGeometry(radius, height, i * 1.77 + 0.3, q);
-        parts.push({
-          geo: geo,
-          x: x, y: geo.userData.yOffset, z: z,
-          rotY: irand(0, TAU)
-        });
-
-        this.islands.push({
-          // 用几何体实际最大半径（凹凸轮廓会超出名义半径），撞地判定才准
-          x: x, z: z, radius: geo.userData.maxR, height: height
-        });
+        let x, z, radius, height, seed, rotY;
+        if (coast) {
+          const cs = COAST_PARTS[i];
+          x = cs[0]; z = cs[1]; radius = cs[2]; height = cs[3]; seed = 11 + i * 1.77; rotY = (i * 1.31) % TAU;
+        } else {
+          const ang = (i / count) * TAU + irand(-0.14, 0.14);
+          const dist = irand(0.20, 1.0) * R;
+          x = Math.cos(ang) * dist;
+          z = Math.sin(ang) * dist;
+          if (Math.sqrt(x * x + z * z) < 900) continue;     // 出生点净空
+          radius = irand(320, 1250) * (dist > 5000 ? 1.35 : 1.0);
+          height = irand(95, 620) * (radius > 800 ? 1.25 : 0.85);
+          height = Math.max(height, radius * 0.22);
+          seed = i * 1.77 + 0.3; rotY = irand(0, TAU);
+        }
+        const geo = makeIslandGeometry(radius, height, seed, q);
+        parts.push({ geo: geo, x: x, y: geo.userData.yOffset, z: z, rotY: rotY });
+        this.islands.push({ x: x, z: z, radius: geo.userData.maxR, height: height });
       }
 
       /* 合并成单一绘制批次。合并失败（极端几何/内存）时退回逐岛 mesh，
