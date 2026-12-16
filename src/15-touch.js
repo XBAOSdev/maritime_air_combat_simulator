@@ -154,11 +154,15 @@
       var st = (AC.Toy && AC.Toy.orientation) ? AC.Toy.orientation() : null;
       var localPortrait = window.innerHeight > window.innerWidth * 1.02;
       var show = this.active &&
-                 AC.Game && AC.Game.state === 'playing' &&
+                 AC.Game && (AC.Game.state === 'playing' || AC.Game.state === 'select') &&
                  localPortrait &&
                  st !== 'landscape';
       ov.classList.toggle('hidden', !show);
     },
+
+    /* 第 126 轮：12-game.setState 切到 'select' 后要立刻重算一次遮罩
+       （setGameVisible(false) 会把遮罩隐藏；选择页本身也要在竖屏时提示横屏）。 */
+    refreshRotateOverlay() { this._applyRotateOverlay(); },
 
     /* Toy 容器状态通知（14-toy.js 转发） */
     onContainerState(state) {

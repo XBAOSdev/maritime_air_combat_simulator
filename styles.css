@@ -1737,80 +1737,261 @@ h3 {
   100% { opacity: 0.25; }
 }
 
-/* ============================== 作战模式选择 ==============================
-   窗口骨架直接复用 .sheet-layer + .sheet（与任务简报 / 设置 / 战绩同一套），
-   所以"弹窗和别的窗口长得不一样"从结构上就不会再发生。
-   这里只补三件东西：两行左右滑块、说明行、整宽的「开始任务」。
-   ⚠ #ui 是 pointer-events:none，本层必须自己接回点击（见 #modePick）。 */
-#modePick {
+/* ============================== 模式选择（整页） ==============================
+   第 126 轮：由弹窗改成整页。顶部 返回 + 单人/多人滑块，右下角常驻「开始任务」。
+   页面挂 #ui 直属、pointer-events:auto；显示/隐藏由 12-game.setState('select') 控制。
+   整页底是接近不透明的墨绿：不是弹窗，所以不再有 max-width / 居中 / 投影。 */
+#modePick.mpage {
+  position: absolute;
+  inset: 0;
   z-index: 90;
-  /* 模式窗和抽屉同处一层时，抽屉的 z-index 是 20；这里更高，不会被压住 */
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  padding: calc(var(--ins-t) + clamp(14px, 2.6vh, 30px))
+           calc(var(--ins-r) + clamp(16px, 3.4vw, 56px))
+           calc(var(--ins-b) + clamp(12px, 2.2vh, 24px))
+           calc(var(--ins-l) + clamp(16px, 3.4vw, 56px));
+  background:
+    radial-gradient(ellipse 90% 60% at 18% 0%, rgba(120, 140, 130, 0.13), transparent 60%),
+    linear-gradient(180deg, rgba(9, 13, 14, 0.985), rgba(11, 16, 17, 0.96));
+  overflow: hidden;
 }
 #modePick.hidden { display: none; }
-/* ⚠ .sheet 默认是 display:none（抽屉体系里靠 .open 打开）。
-   模式窗没有"打开某个抽屉"这一步，所以这里直接让它常显 ——
-   否则整层看得见遮罩、却看不到窗口（探针里表现为 rect 全 0）。 */
-#modePick .sheet { display: flex; }
-.sheet-mode { width: min(560px, 100%); }
 
-.ms-row {
-  display: grid;
-  grid-template-columns: 64px 44px minmax(0, 1fr) 44px;
+.mpage-top {
+  flex: 0 0 auto;
+  display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  margin-bottom: 10px;
-  border: 1px solid var(--line);
-  background: rgba(196, 208, 198, 0.035);
+  gap: clamp(14px, 3vw, 40px);
 }
-.ms-label {
-  font-size: 12px;
-  letter-spacing: 0.18em;
-  color: var(--muted);
-}
-.ms-arrow {
-  width: 44px; height: 36px;
-  font-family: var(--sans);
+.mpage-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 16px 9px 12px;
+  font-family: inherit;
   font-size: 13px;
-  color: #dbe2db;
-  background: rgba(196, 208, 198, 0.06);
-  border: 1px solid var(--line-2);
+  letter-spacing: 0.12em;
   cursor: pointer;
+  color: #dbe2db;
+  border: 1px solid var(--line-2);
+  background: rgba(196, 208, 198, 0.05);
   outline: none;
   transition: background .14s, border-color .14s;
 }
-.ms-arrow:hover {
-  background: rgba(196, 208, 198, 0.16);
-  border-color: rgba(196, 208, 198, 0.44);
-}
-.ms-arrow:active { background: rgba(196, 208, 198, 0.24); }
-.ms-value {
-  text-align: center;
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: 0.22em;
-  color: #e6ece6;
+.mpage-back:hover { background: rgba(196, 208, 198, 0.14); border-color: rgba(196, 208, 198, 0.44); }
+.mpage-back-ico { font-size: 15px; line-height: 1; }
+
+/* 单/多人 切换滑块：轨道左=单人游戏 右=多人游戏。
+   支持点击（两个按钮的 click）与按住拖动（.dragging 时去掉 transition）。 */
+.mpage-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: clamp(230px, 30vw, 400px);
+  height: clamp(36px, 5vh, 46px);
+  border: 1px solid var(--line-2);
+  background: rgba(196, 208, 198, 0.035);
+  touch-action: none;
   user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
 }
-.ms-note {
-  margin: 0 0 18px;
-  font-size: 12px;
-  line-height: 1.7;
+.mpage-switch-thumb {
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 50%;
+  background: rgba(196, 208, 198, 0.18);
+  border-bottom: 2px solid var(--brass);
+  transition: transform .18s cubic-bezier(.2, .8, .3, 1);
+  pointer-events: none;
+  z-index: 0;
+}
+.mpage-switch.dragging .mpage-switch-thumb { transition: none; }
+.mpage-tab {
+  position: relative;
+  z-index: 1;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: clamp(12px, 1.25vw, 15px);
+  letter-spacing: 0.2em;
+  color: var(--muted);
+  outline: none;
+  padding: 0;
+}
+.mpage-tab.on { color: #f2e6c8; }
+
+.mpage-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  display: flex;
+  flex-direction: column;
+  padding-top: clamp(12px, 2.8vh, 32px);
+  padding-bottom: clamp(58px, 10vh, 96px);
+}
+.mpage-pane { flex: 0 0 auto; }
+
+/* 地图分组：第一行 = 模式名 + 右侧小字号的简介（底部对齐）；下方一排地图卡。 */
+.mp-group-head {
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(10px, 1.5vw, 20px);
+  flex-wrap: wrap;
+}
+.mp-group-title {
+  margin: 0;
+  font-size: clamp(18px, 2vw, 27px);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #eaf0e9;
+  line-height: 1.15;
+}
+.mp-group-desc {
+  margin: 0 0 3px;
+  font-size: clamp(11px, 0.95vw, 13px);
   letter-spacing: 0.04em;
   color: var(--muted);
+  line-height: 1.2;
 }
-.ms-start { width: 100%; }
+.mp-maps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: clamp(10px, 1.2vw, 18px);
+  margin-top: clamp(8px, 1.4vh, 14px);
+}
+.mp-map {
+  position: relative;
+  display: block;
+  padding: 0;
+  width: clamp(200px, 27vw, 420px);
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  cursor: pointer;
+  text-align: left;
+  border: 1px solid var(--line);
+  background: #0a1012;
+  outline: none;
+  color: #e8eee8;
+  transition: border-color .15s, box-shadow .15s;
+}
+.mp-map:hover { border-color: rgba(196, 208, 198, 0.45); }
+.mp-map-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: saturate(0.8) brightness(0.76);
+  transition: filter .18s;
+}
+.mp-map:hover .mp-map-img { filter: saturate(0.95) brightness(0.9); }
+.mp-map.on { border-color: var(--brass); box-shadow: inset 0 0 0 1px rgba(217, 177, 102, 0.55); }
+.mp-map.on .mp-map-img { filter: none; }
+.mp-map.on::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0;
+  width: 0; height: 0;
+  border-top: 14px solid var(--brass);
+  border-right: 14px solid transparent;
+  z-index: 2;
+}
+/* 地图下半部的小条半透明遮罩 + 地图名 */
+.mp-map-name {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  z-index: 1;
+  padding: clamp(6px, 1vh, 11px) clamp(9px, 1vw, 14px);
+  font-size: clamp(13px, 1.25vw, 17px);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: #f0f3ee;
+  background: rgba(6, 11, 12, 0.58);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  border-top: 1px solid rgba(196, 208, 198, 0.16);
+}
+.mp-map.on .mp-map-name { color: #f6e6bd; background: rgba(25, 21, 10, 0.62); }
 
+.mp-divider {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: clamp(14px, 2.6vh, 26px) 0;
+  width: 100%;
+}
+
+/* 多人页：只在界面中间写「暂未开放」 */
+.mpage-pane.mp-multi {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mp-soon {
+  font-size: clamp(22px, 3vw, 40px);
+  letter-spacing: 0.34em;
+  text-indent: 0.34em;
+  color: rgba(168, 180, 172, 0.62);
+}
+
+.mpage-foot { flex: 0 0 auto; display: flex; align-items: center; }
+.mp-period { display: flex; align-items: center; }
+.mp-period-label { font-size: 12px; letter-spacing: 0.16em; color: var(--muted); margin-right: 10px; }
+.mp-period-btn {
+  font-family: inherit;
+  font-size: 12.5px;
+  letter-spacing: 0.12em;
+  padding: 7px 18px;
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  outline: none;
+}
+.mp-period-btn + .mp-period-btn { border-left: 0; }
+.mp-period-btn.on { color: #f0e6cf; background: rgba(196, 208, 198, 0.14); border-color: rgba(196, 208, 198, 0.4); }
+
+/* 右下角悬浮常驻的「开始任务」 */
+.mpage-start {
+  position: absolute;
+  right: calc(var(--ins-r) + clamp(16px, 3.4vw, 56px));
+  bottom: calc(var(--ins-b) + clamp(12px, 2.2vh, 24px));
+  z-index: 3;
+  padding: clamp(12px, 1.8vh, 16px) clamp(28px, 3.6vw, 54px);
+  font-size: clamp(14px, 1.4vw, 18px);
+  letter-spacing: 0.22em;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+}
+.mpage-start:disabled { opacity: .32; cursor: not-allowed; filter: saturate(0.35); }
+
+@media (max-height: 520px) {
+  .mpage-back { padding: 6px 12px 6px 9px; font-size: 12px; }
+  .mpage-switch { height: 34px; width: clamp(210px, 30vw, 330px); }
+  .mpage-body { padding-top: 8px; padding-bottom: 40px; }
+  .mp-group-title { font-size: 17px; }
+  .mp-group-desc { font-size: 10.5px; margin-bottom: 1px; }
+  .mp-map { width: clamp(130px, 18vw, 200px); }
+  .mp-divider { margin: 10px 0; }
+  .mp-period-btn { padding: 5px 12px; }
+  .mpage-start { padding: 10px 26px; font-size: 14px; }
+}
 @media (max-width: 620px) {
-  .ms-row { grid-template-columns: 48px 40px minmax(0, 1fr) 40px; gap: 6px; padding: 8px; }
-  .ms-arrow { width: 40px; height: 34px; }
-  .ms-value { font-size: 15px; letter-spacing: 0.14em; }
-  .ms-note { font-size: 11px; margin-bottom: 14px; }
+  .mp-group-head { gap: 8px; }
+  .mp-map { width: clamp(132px, 40vw, 200px); }
+  .mpage-switch { width: clamp(190px, 52vw, 300px); }
 }
-@media (max-height: 420px) {
-  .ms-row { padding: 6px 8px; margin-bottom: 8px; }
-  .ms-note { margin-bottom: 10px; }
+@media (max-height: 360px) {
+  .mpage-body { padding-top: 8px; }
+  .mp-group-title { font-size: 15px; }
+  .mp-group-desc { font-size: 10px; }
+  .mp-map { width: clamp(110px, 16vw, 160px); }
 }
+
 
 /* ============================================================================
  * 第 52 轮新增：起始页 / 作战模式卡片 / 版本号
@@ -2194,3 +2375,83 @@ h3 {
   color: #17130a;
 }
 
+
+/* ============================================================================
+ * 第 126 轮：结算页（整页）
+ *   原来是 .panel 里居中的 520px 小弹窗；现在铺满整屏：左侧大标题 + 数据表，
+ *   右侧我的排名 + 两个按钮。内容 / id / 文案一概沿用，只换排版容器。
+ * ========================================================================== */
+#gameover.result-page {
+  padding: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+  background:
+    radial-gradient(ellipse 80% 55% at 20% 0%, rgba(120, 140, 130, 0.15), transparent 60%),
+    linear-gradient(180deg, rgba(8, 12, 13, 0.97), rgba(10, 15, 16, 0.94));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: none;
+}
+#gameover.result-page.hidden { display: none; }
+.result-page .result-inner {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: calc(var(--ins-t) + clamp(18px, 4vh, 44px))
+           calc(var(--ins-r) + clamp(20px, 5vw, 84px))
+           calc(var(--ins-b) + clamp(16px, 3.4vh, 36px))
+           calc(var(--ins-l) + clamp(20px, 5vw, 84px));
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(12px, 2.4vh, 28px);
+}
+.result-page .result-inner::before { display: none; }
+
+.result-page .result-head { flex: 0 0 auto; width: 100%; max-width: 1320px; margin: 0 auto; }
+.result-page .result-head h1 { font-size: clamp(30px, 5vw, 66px); margin: 0 0 6px; line-height: 1.05; }
+.result-page .result-head .subtitle { font-size: clamp(11.5px, 1.05vw, 15px); line-height: 1.6; }
+
+.result-page .result-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+  gap: clamp(24px, 5vw, 80px);
+  align-items: start;
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+}
+.result-page .result-stats .result { margin: 0; font-size: clamp(13px, 1.25vw, 17px); }
+.result-page .result-stats .result th { padding: clamp(7px, 1.5vh, 15px) 0; letter-spacing: 0.08em; }
+.result-page .result-stats .result td { padding: clamp(7px, 1.5vh, 15px) 0; }
+.result-page #rScore { font-size: clamp(20px, 2.8vw, 38px); line-height: 1.05; }
+.result-page .r-ranks {
+  margin: 0 0 clamp(12px, 2vh, 22px);
+  padding: clamp(9px, 1.4vh, 16px) clamp(12px, 1.4vw, 20px);
+  font-size: clamp(11.5px, 0.95vw, 14px);
+}
+.result-page .r-rank-line { padding: 4px 0; }
+.result-page .result-actions { padding-top: clamp(14px, 2.4vh, 24px); gap: 12px; }
+.result-page .result-actions .btn { padding: clamp(11px, 1.7vh, 16px) 20px; font-size: clamp(13px, 1.1vw, 16px); }
+
+@media (max-width: 760px) {
+  .result-page .result-body { grid-template-columns: 1fr; gap: 16px; }
+}
+@media (max-height: 520px) {
+  .result-page .result-inner { justify-content: flex-start; }
+  .result-page .result-head h1 { font-size: clamp(24px, 5vh, 40px); }
+}
+@media (max-height: 360px) {
+  .result-page .result-inner { gap: 8px; padding-top: calc(var(--ins-t) + 10px); }
+  .result-page .result-stats .result th,
+  .result-page .result-stats .result td { padding: 4px 0; }
+  .result-page #rScore { font-size: 19px; }
+}

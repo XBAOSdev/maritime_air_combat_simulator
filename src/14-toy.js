@@ -341,13 +341,16 @@
 
   /* 请求容器切到指定方向 + 沉浸。Promise<void> 只代表调用返回，不代表生效；
      真正的回执是 onContainerChange 推来的状态。 */
-  function setOrientation(o) {
+  /* 第 126 轮：immersive 可显式传 false —— 回大厅必须「解除全屏」。
+     旧版永远传 immersive:true，于是 requestPortrait() 只转了竖屏、沉浸态留着了。 */
+  function setOrientation(o, immersive) {
     var s = sdk();
     if (!s) return Promise.resolve(false);
+    var im = (immersive === undefined) ? true : !!immersive;
     return raceTimeout(s.isSupport('setContainerMode'), 5000, false).then(function (ok) {
       if (!ok) return false;
       try {
-        s.setContainerMode({ orientation: o, immersive: true });
+        s.setContainerMode({ orientation: o, immersive: im });
         return true;
       } catch (e) { return false; }     // Web 端不支持容器控制：交给本地遮罩兜底
     });
@@ -359,7 +362,8 @@
   /* 回大厅恢复竖屏；「自动横屏」开启时保持横屏不切回 */
   function requestPortrait() {
     if (_autoLandscape) return Promise.resolve(false);
-    return setOrientation('portrait');
+    /* 第 126 轮：回大厅不仅要回竖屏，还要退出沉浸（全屏）。 */
+    return setOrientation('portrait', false);
   }
 
   /* 「自动横屏」设置：开启后包括大厅在内的所有界面都请求横屏。
@@ -369,7 +373,8 @@
     v = !!v;
     if (v === _autoLandscape) return Promise.resolve(false);
     _autoLandscape = v;
-    return setOrientation(v ? 'landscape' : 'portrait');
+    /* 开：横屏 + 沉浸；关：回竖屏 + 退沉浸（第 126 轮）。 */
+    return setOrientation(v ? 'landscape' : 'portrait', v);
   }
 
   /* 容器当前确认的方向（未订阅/不支持时为 null，由本地检测兜底） */

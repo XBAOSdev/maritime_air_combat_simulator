@@ -751,6 +751,10 @@
       if (pause) pause.classList.toggle('hidden', s !== 'paused');
       if (over) over.classList.toggle('hidden', s !== 'dead');
       if (ui) ui.classList.toggle('hidden', s === 'loading');
+      /* 第 126 轮：模式选择不再是挂在 #ui 上的弹窗，而是和 menu/pause/dead
+         平级的一整页（state = 'select'）。显示/隐藏统一在这里收口。 */
+      const modePick = el('modePick');
+      if (modePick) modePick.classList.toggle('hidden', s !== 'select');
 
       if (s === 'menu') {
         /* 大厅数据全部交给 Lobby 刷新。
@@ -763,7 +767,7 @@
 
       if (s === 'playing') {
         AC.Audio.resume();
-      } else if (s === 'menu' || s === 'paused' || s === 'dead') {
+      } else if (s === 'menu' || s === 'select' || s === 'paused' || s === 'dead') {
         if (document.pointerLockElement && document.exitPointerLock) {
           document.exitPointerLock();
         }
@@ -776,6 +780,12 @@
       /* ---- 触控层显隐：只在飞行中显示（15-touch.js）---- */
       if (AC.Touch && AC.Touch.setGameVisible) {
         AC.Touch.setGameVisible(s === 'playing');
+      }
+      /* 选择页也要在竖屏时提示横屏（用户要求：横屏提示提前到这里，
+         这样进了游戏就不用再提示）。setGameVisible(false) 会先把遮罩收起，
+         所以这里补一次重算。 */
+      if (s === 'select' && AC.Touch && AC.Touch.refreshRotateOverlay) {
+        AC.Touch.refreshRotateOverlay();
       }
 
       /* ---- 键位提示：仅"键鼠"操作模式、飞行中显示（右下角）---- */
@@ -951,7 +961,8 @@
 
       if (this.state === 'playing' || this.state === 'dying') {
         this.update(dt);
-      } else if (this.state === 'menu') {
+      } else if (this.state === 'menu' || this.state === 'select') {
+        /* 选择页背后仍是大厅的巡航画面（只是被整页盖住），继续动更好看。 */
         this.updateAttract(dt);
       }
 
@@ -1665,7 +1676,7 @@
       r.render(this.scene, this.camera);
       /* 大厅态不画飞行仪表：背景是"活的 3D 巡航画面"，但仪表带会和大厅
          四周的功能按钮挤在同一个边角上。这里只清一次屏，避免每帧重绘。 */
-      if (this.state === 'menu') {
+      if (this.state === 'menu' || this.state === 'select') {
         if (!this._hudIdle) { AC.HUD.clear(); this._hudIdle = true; }
       } else {
         this._hudIdle = false;
@@ -1869,7 +1880,14 @@
         return;
       }
       if (code === 'Enter') {
-        if (this.state === 'menu' || this.state === 'dead') {
+        if (this.state === 'menu') {
+          /* 第 126 轮：菜单 Enter = 点击「开始任务」→ 先到整页模式选择 */
+          const sb = document.getElementById('btnStart');
+          if (sb) sb.click();
+        } else if (this.state === 'select') {
+          const stb = document.getElementById('btnModeStart');
+          if (stb && !stb.disabled) stb.click();
+        } else if (this.state === 'dead') {
           AC.Audio.uiConfirm();
           this.startGame();
         } else if (this.state === 'paused') {
@@ -1901,6 +1919,9 @@
       }
     },
 
+    /* 第 126 轮：大厅 → 整页模式选择（state='select'）。 */
+    openModeSelect() { this.setState('select'); },
+
     quitToMenu() {
       for (let i = 0; i < this.enemies.length; i++) this.enemies[i].dispose(this.scene);
       this.enemies.length = 0;
@@ -1918,6 +1939,10 @@
 
       /* 回大厅：容器切回竖屏（「自动横屏」开启时 Toy 内部会保持横屏） */
       if (AC.Toy && AC.Toy.requestPortrait) AC.Toy.requestPortrait();
+      /* 第 126 轮：手机端回大厅要退出全屏（浏览器 Fullscreen API + 方向锁）。
+         Toy 容器的沉浸态由上面 requestPortrait() 的 immersive:false 一起退掉。
+         PC 端 AC.Display.exitFullscreen() 直接 no-op。 */
+      if (AC.Display && AC.Display.exitFullscreen) AC.Display.exitFullscreen();
 
       this.setState('menu');
     },

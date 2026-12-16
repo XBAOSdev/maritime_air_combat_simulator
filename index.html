@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>XBAOS海上空战模拟</title>
-<link rel="stylesheet" href="styles.css?v=3.6.2">
+<link rel="stylesheet" href="styles.css?v=3.8.0">
 <!-- B站 Toy JS SDK：只在 B站 /toy/<slug>/ 页面里由平台真正可用。
      【第 52 轮】改成**按环境条件注入**：
        本地（file:// / localhost / 127.0.0.1 / ?local=1 / localStorage.ac3d_local=1）
@@ -89,7 +89,7 @@
 
         <!-- 版本号与日期：语义化版本 vMAJOR.MINOR.PATCH_YYYY-MM-DD，钉在面板左上角。
              改版必须同步这里（规则见项目 MEMORY.md「版本号」一节）。 -->
-        <span class="lb-ver lb-ver-corner" id="lbVer">v3.7.10_2026-12-14</span>
+        <span class="lb-ver lb-ver-corner" id="lbVer">v3.8.0_2026-12-16</span>
 
         <!-- ---------------- 顶部正中：品牌 / 主标题 / 副标题 ---------------- -->
         <header class="lb-head">
@@ -142,43 +142,67 @@
     </section>
 
     <!-- ============================= 暂停 ============================= -->
-    <!-- 作战模式选择（点「开始任务」后弹出）。
-         与其它抽屉**同源**：同一个 .sheet-layer + .sheet 骨架，
-         不再是自己一套卡片样式（这正是"窗口和其他窗口不一样"的根因）。
-         交互：两行左右滑块，选完点「开始任务」。 -->
-    <div id="modePick" class="sheet-layer hidden">
-      <article class="sheet sheet-mode">
-        <header class="sheet-head">
-          <h2>作战模式</h2>
-          <button class="sheet-close" id="mpCancel" type="button" aria-label="关闭">关闭</button>
-        </header>
-        <div class="sheet-body">
-          <!-- 作战模式：两张并排卡片（标题 + 战场预览图）。
-               预览图由 tests/shot-modes52.js 从游戏内实拍生成，
-               放在 assets/img/ 下（对空 = 五机人字编队，对海 = 舰队航拍）。 -->
-          <div class="mp-cards" id="mpCards">
-            <button class="mp-card on" type="button" data-theater="air">
-              <span class="mp-name">对空作战</span>
-              <span class="mp-thumb"><img src="assets/img/mode-air.jpg" alt="对空作战战场预览"></span>
-            </button>
-            <button class="mp-card" type="button" data-theater="sea">
-              <span class="mp-name">对海作战<em class="mp-beta">测试版</em></span>
-              <span class="mp-thumb"><img src="assets/img/mode-sea.jpg" alt="对海作战战场预览"></span>
-            </button>
-          </div>
-          <div class="ms-row" data-key="period">
-            <span class="ms-label">时段</span>
-            <button class="ms-arrow" data-dir="-1" type="button" aria-label="切换时段">◀</button>
-            <span class="ms-value" id="msPeriod">日间</span>
-            <button class="ms-arrow" data-dir="1" type="button" aria-label="切换时段">▶</button>
-          </div>
-          <p class="ms-note" id="msNote">经典空战，在空中与敌机周旋</p>
-          <div class="sheet-actions">
-            <button class="btn primary ms-start" id="btnModeStart" type="button">开始任务</button>
-          </div>
+    <!-- ============================= 模式选择（整页） =============================
+         第 126 轮：由弹窗改成整页。左上角 返回 + 单/多人滑块，右下角常驻「开始任务」。
+         单人页按「是否计入主要排行榜」分成两组地图（无尽生存 / 场景战役）；
+         多人页暂时只在中间写「暂未开放」。
+         移动端点「开始任务」时由 AC.Display 先请求横屏 + 全屏（见 src/19-display.js）。 -->
+    <section id="modePick" class="mpage hidden" aria-label="模式选择">
+      <header class="mpage-top">
+        <button class="mpage-back" id="mpCancel" type="button" aria-label="返回大厅">
+          <span class="mpage-back-ico" aria-hidden="true">←</span><span>返回</span>
+        </button>
+        <div class="mpage-switch" id="mpSwitch" role="tablist" aria-label="单人游戏与多人游戏">
+          <span class="mpage-switch-thumb" id="mpThumb" aria-hidden="true"></span>
+          <button class="mpage-tab on" id="mpTabSolo" type="button" role="tab" aria-selected="true" data-tab="solo">单人游戏</button>
+          <button class="mpage-tab" id="mpTabMulti" type="button" role="tab" aria-selected="false" data-tab="multi">多人游戏</button>
         </div>
-      </article>
-    </div>
+      </header>
+
+      <div class="mpage-body" id="mpBody">
+        <div class="mpage-pane" id="mpSolo">
+          <section class="mp-group" data-group="endless">
+            <header class="mp-group-head">
+              <h2 class="mp-group-title">无尽生存</h2>
+              <p class="mp-group-desc">经典空战 在空中与敌机周旋 计入全部排行榜</p>
+            </header>
+            <div class="mp-maps">
+              <button class="mp-map on" type="button" data-map="air" aria-pressed="true">
+                <img class="mp-map-img" src="assets/img/mode-air.jpg" alt="经典群岛战场预览" draggable="false">
+                <span class="mp-map-name">经典群岛</span>
+              </button>
+            </div>
+          </section>
+          <hr class="mp-divider">
+          <section class="mp-group" data-group="campaign">
+            <header class="mp-group-head">
+              <h2 class="mp-group-title">场景战役</h2>
+              <p class="mp-group-desc">保护己方舰队 击败敌方舰队 不计入波次榜</p>
+            </header>
+            <div class="mp-maps">
+              <button class="mp-map" type="button" data-map="sea" aria-pressed="false">
+                <img class="mp-map-img" src="assets/img/mode-sea.jpg" alt="航母舰群战场预览" draggable="false">
+                <span class="mp-map-name">航母舰群</span>
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <div class="mpage-pane mp-multi hidden" id="mpMulti">
+          <div class="mp-soon">暂未开放</div>
+        </div>
+      </div>
+
+      <footer class="mpage-foot">
+        <div class="mp-period" role="group" aria-label="时段">
+          <span class="mp-period-label">时段</span>
+          <button class="mp-period-btn on" id="mpDay" type="button" data-period="day">日间</button>
+          <button class="mp-period-btn" id="mpNight" type="button" data-period="night">夜间</button>
+        </div>
+      </footer>
+
+      <button class="btn primary mpage-start" id="btnModeStart" type="button">开始任务</button>
+    </section>
 
     <section id="pause" class="panel hidden">
       <div class="panel-inner narrow">
@@ -193,28 +217,40 @@
       </div>
     </section>
 
-    <!-- ============================= 结算 ============================= -->
-    <section id="gameover" class="panel hidden">
-      <div class="panel-inner narrow">
-        <h1 id="rTitle">任务结束</h1>
-        <p class="subtitle" id="rSub">被击落</p>
+    <!-- ============================= 结算（整页） =============================
+         第 126 轮：原来是居中的小弹窗（.panel-inner.narrow），现在铺满整页。
+         内容与 id 一概沿用（rTitle / rSub / rWave / rScore / rKills / rLoss /
+         rAcc / rTime / rBest / rBestTag / rRanks / btnAgain / btnMenu），
+         只多了 .result-page 与两层排版容器。 -->
+    <section id="gameover" class="panel result-page hidden">
+      <div class="panel-inner result-inner">
+        <header class="result-head">
+          <h1 id="rTitle">任务结束</h1>
+          <p class="subtitle" id="rSub">被击落</p>
+        </header>
 
-        <table class="result">
-          <tr><th id="rL1">波次</th><td id="rWave">第 01 波</td></tr>
-          <tr><th>得分</th><td id="rScore" class="accent">0</td></tr>
-          <tr><th>击落</th><td id="rKills">0</td></tr>
-          <tr><th>友机损失</th><td id="rLoss">0</td></tr>
-          <tr><th>命中率</th><td id="rAcc">0.0%</td></tr>
-          <tr><th>飞行时间</th><td id="rTime">0:00</td></tr>
-          <tr><th>历史最高</th><td><span id="rBest">0</span> <span id="rBestTag" class="best hidden">新纪录</span></td></tr>
-        </table>
+        <div class="result-body">
+          <div class="result-stats">
+            <table class="result">
+              <tr><th id="rL1">波次</th><td id="rWave">第 01 波</td></tr>
+              <tr><th>得分</th><td id="rScore" class="accent">0</td></tr>
+              <tr><th>击落</th><td id="rKills">0</td></tr>
+              <tr><th>友机损失</th><td id="rLoss">0</td></tr>
+              <tr><th>命中率</th><td id="rAcc">0.0%</td></tr>
+              <tr><th>飞行时间</th><td id="rTime">0:00</td></tr>
+              <tr><th>历史最高</th><td><span id="rBest">0</span> <span id="rBestTag" class="best hidden">新纪录</span></td></tr>
+            </table>
+          </div>
 
-        <!-- 在线排行榜排名（B站内结算后异步回填，本机模式给出说明） -->
-        <div class="r-ranks" id="rRanks"></div>
+          <aside class="result-aside">
+            <!-- 在线排行榜排名（B站内结算后异步回填，本机模式给出说明） -->
+            <div class="r-ranks" id="rRanks"></div>
 
-        <div class="actions">
-          <button id="btnAgain" class="btn primary">再战一局</button>
-          <button id="btnMenu" class="btn ghost">返回大厅</button>
+            <div class="actions result-actions">
+              <button id="btnAgain" class="btn primary">再战一局</button>
+              <button id="btnMenu" class="btn ghost">返回大厅</button>
+            </div>
+          </aside>
         </div>
       </div>
     </section>
@@ -231,7 +267,7 @@
         </header>
         <div class="sheet-body">
           <!-- 对空作战 -->
-          <h3 class="brief-h">对空作战</h3>
+          <h3 class="brief-h">经典群岛</h3>
           <p class="sheet-lead">你被编入一支混成飞行队 守卫这片群岛空域 抵御逐波增强的敌方机群。</p>
 
           <h3>兵力编成</h3>
@@ -264,7 +300,7 @@
           </ul>
 
           <!-- 对海作战 -->
-          <h3 class="brief-h brief-sep">对海作战<em class="mp-beta">测试版</em></h3>
+          <h3 class="brief-h brief-sep">航母舰群</h3>
           <p class="sheet-lead">从航母弹射起飞 在舰队防空圈下与敌方机群争夺制空权 为友军打开突防走廊 直到把敌方舰队全部击沉。</p>
 
           <h3>兵力编成</h3>
@@ -683,6 +719,7 @@
 <script src="src/16-trails.js"></script>
 <script src="src/17-devtools.js"></script>
 <script src="src/18-sea.js"></script>
+<script src="src/19-display.js"></script>
 
 <script>
 (function () {
@@ -705,7 +742,7 @@
       return;
     }
     var missing = [];
-    ['CFG', 'U', 'TX', 'Audio', 'World', 'Cockpit', 'Effects', 'Projectiles', 'Enemy', 'Player', 'HUD', 'Game', 'Lobby', 'Toy', 'Touch']
+    ['CFG', 'U', 'TX', 'Audio', 'World', 'Cockpit', 'Effects', 'Projectiles', 'Enemy', 'Player', 'HUD', 'Game', 'Lobby', 'Toy', 'Touch', 'Display']
       .forEach(function (k) { if (!window.AC || !AC[k]) missing.push(k); });
     if (missing.length) {
       showFatal('模块加载不完整，缺少：<code>' + missing.join(', ') + '</code>');
@@ -781,86 +818,152 @@
       });
     }
 
-    /* ---- 作战模式选择 ----
-       两行左右滑块（作战 / 时段），选完点「开始任务」。
-       重开 / 再战一局沿用本局模式，不再追问（12-game.startGame 的缺省值）。 */
+    /* ---- 模式选择页（整页 · 第 126 轮）----
+       单人页：地图按「是否计入主要排行榜」分组（无尽生存 / 场景战役）。
+       多人页：暂未开放。滑块支持点击与按住拖拽。
+       地图 id 仍用 air / sea（Game.theater 的取值不变），只是显示名换成地图名。 */
     var modePick = document.getElementById('modePick');
-    var mpSel = { theater: 'air', period: 'day' };
-    /* 说明文案（第 52 轮）：每种模式一句话，不再罗列"波次/排行/复活"这类
-       机制说明 —— 那些放进「任务简报」，选择窗只要让人看懂"这是什么仗"。 */
-    function mpDesc() {
-      return mpSel.theater === 'sea'
-        ? '保护己方舰队，击败敌方舰队'
-        : '经典空战，在空中与敌机周旋';
-    }
+    var mpSel = { theater: 'air', period: 'day', tab: 'solo' };
+    var mpSwitch = document.getElementById('mpSwitch');
+    var mpThumb = document.getElementById('mpThumb');
+    var mpStartBtn = document.getElementById('btnModeStart');
+
     function mpRender() {
-      var p = document.getElementById('msPeriod');
-      var n = document.getElementById('msNote');
-      var cards = document.querySelectorAll('#mpCards .mp-card');
-      for (var i = 0; i < cards.length; i++) {
-        cards[i].classList.toggle('on', cards[i].getAttribute('data-theater') === mpSel.theater);
+      if (!modePick) return;
+      var maps = modePick.querySelectorAll('.mp-map');
+      for (var i = 0; i < maps.length; i++) {
+        var on = maps[i].getAttribute('data-map') === mpSel.theater;
+        maps[i].classList.toggle('on', on);
+        maps[i].setAttribute('aria-pressed', on ? 'true' : 'false');
       }
-      if (p) p.textContent = mpSel.period === 'night' ? '夜间' : '日间';
-      if (n) n.textContent = mpDesc();
+      var pbs = modePick.querySelectorAll('.mp-period-btn');
+      for (var j = 0; j < pbs.length; j++) {
+        var onp = pbs[j].getAttribute('data-period') === mpSel.period;
+        pbs[j].classList.toggle('on', onp);
+        pbs[j].setAttribute('aria-pressed', onp ? 'true' : 'false');
+      }
+      var tabs = modePick.querySelectorAll('.mpage-tab');
+      for (var k = 0; k < tabs.length; k++) {
+        var ont = tabs[k].getAttribute('data-tab') === mpSel.tab;
+        tabs[k].classList.toggle('on', ont);
+        tabs[k].setAttribute('aria-selected', ont ? 'true' : 'false');
+      }
+      if (mpThumb) mpThumb.style.transform = mpSel.tab === 'multi' ? 'translateX(100%)' : 'translateX(0%)';
+      var solo = document.getElementById('mpSolo'), multi = document.getElementById('mpMulti');
+      if (solo) solo.classList.toggle('hidden', mpSel.tab === 'multi');
+      if (multi) multi.classList.toggle('hidden', mpSel.tab !== 'multi');
+      if (mpStartBtn) mpStartBtn.disabled = (mpSel.tab === 'multi');
+      var body = document.getElementById('mpBody');
+      if (body) body.scrollTop = 0;
     }
-    function closeModePick() {
-      if (modePick) modePick.classList.add('hidden');
+    function mpSetTab(t) {
+      if (mpSel.tab === t) return;
+      mpSel.tab = t === 'multi' ? 'multi' : 'solo';
+      AC.Audio.uiClick();
+      mpRender();
     }
-    on('btnStart', function () {
-      AC.Audio.uiConfirm();
+    function mpOpen() {
+      mpSel.tab = 'solo';
+      mpSel.theater = 'air';
+      mpSel.period = 'day';
+      mpRender();
       AC.Lobby.closeSheets();
-      if (modePick) { mpRender(); modePick.classList.remove('hidden'); }
-      else AC.Game.startGame('day');
+      /* 手机端：在「开始任务」这一次点击里就请求横屏 + 全屏。
+         横屏没成功的话，rotateOverlay 会在这张选择页上提示
+         （15-touch._applyRotateOverlay 的 state 条件已加上 select）。 */
+      if (AC.Display && AC.Display.enterTask) AC.Display.enterTask();
+      AC.Game.openModeSelect();
+    }
+    function mpBack() {
+      AC.Audio.uiClick();
+      if (AC.Game && AC.Game.quitToMenu) AC.Game.quitToMenu();   // 内含回竖屏 / 退全屏
+    }
+
+    var btnStartEl = document.getElementById('btnStart');
+    if (btnStartEl) btnStartEl.addEventListener('click', function (e) {
+      e.preventDefault();
+      AC.Audio.resume();
+      AC.Audio.uiConfirm();
+      mpOpen();
     });
+
     if (modePick) {
-      /* 点卡片直接选模式（比左右箭头少点两次，也才放得下预览图） */
-      var mpCards = modePick.querySelectorAll('#mpCards .mp-card');
-      for (var mc = 0; mc < mpCards.length; mc++) {
-        mpCards[mc].addEventListener('click', function (e) {
+      /* 地图卡片：点一下选中（高亮由 .on 类负责；默认选中第一张=经典群岛） */
+      var mpMaps = modePick.querySelectorAll('.mp-map');
+      for (var mi = 0; mi < mpMaps.length; mi++) {
+        mpMaps[mi].addEventListener('click', function (e) {
           e.preventDefault();
           AC.Audio.uiClick();
-          var t = this.getAttribute('data-theater');
+          var t = this.getAttribute('data-map');
           if (t === 'air' || t === 'sea') mpSel.theater = t;
           mpRender();
         });
       }
-      var mpArrows = modePick.querySelectorAll('.ms-arrow');
-      for (var mi = 0; mi < mpArrows.length; mi++) {
-        mpArrows[mi].addEventListener('click', function (e) {
-          e.preventDefault();
-          AC.Audio.uiClick();
-          var row = this.parentNode;
-          var key = row ? row.getAttribute('data-key') : '';
-          if (key === 'theater') mpSel.theater = (mpSel.theater === 'air') ? 'sea' : 'air';
-          else mpSel.period = (mpSel.period === 'day') ? 'night' : 'day';
+      var mpPbs = modePick.querySelectorAll('.mp-period-btn');
+      for (var pi = 0; pi < mpPbs.length; pi++) {
+        mpPbs[pi].addEventListener('click', function (e) {
+          e.preventDefault(); AC.Audio.uiClick();
+          var p = this.getAttribute('data-period');
+          if (p === 'day' || p === 'night') mpSel.period = p;
           mpRender();
         });
       }
-      mpRender();
-
-      var mpCancel = document.getElementById('mpCancel');
-      if (mpCancel) mpCancel.addEventListener('click', function (e) {
-        e.preventDefault(); AC.Audio.uiClick(); closeModePick();
-      });
-      var mpStart = document.getElementById('btnModeStart');
-      if (mpStart) mpStart.addEventListener('click', function (e) {
+      var mpTabs = modePick.querySelectorAll('.mpage-tab');
+      for (var ti = 0; ti < mpTabs.length; ti++) {
+        mpTabs[ti].addEventListener('click', function (e) {
+          e.preventDefault();
+          mpSetTab(this.getAttribute('data-tab'));
+        });
+      }
+      /* 滑块：点击由上面两个按钮的 click 处理；这里补「按住往前拖，
+         松手落在哪边算哪边」。拖动时 thumb 的 translateX 是相对自身宽
+         （=轨道一半）的百分比，所以 0..100% 正好走完整个轨道。 */
+      if (mpSwitch) {
+        var mpDrag = false, mpSwitchRect = null;
+        var mpDragPaint = function (clientX) {
+          var r = mpSwitchRect || mpSwitch.getBoundingClientRect();
+          var t = Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width)));
+          if (mpThumb) mpThumb.style.transform = 'translateX(' + (t * 100).toFixed(1) + '%)';
+        };
+        mpSwitch.addEventListener('pointerdown', function (e) {
+          if (e.button !== undefined && e.button !== 0) return;
+          mpDrag = true;
+          mpSwitchRect = mpSwitch.getBoundingClientRect();
+          mpSwitch.classList.add('dragging');
+          mpDragPaint(e.clientX);
+          try { mpSwitch.setPointerCapture(e.pointerId); } catch (err) { /* 旧内核 */ }
+        });
+        mpSwitch.addEventListener('pointermove', function (e) { if (mpDrag) mpDragPaint(e.clientX); });
+        var mpDragEnd = function (e) {
+          if (!mpDrag) return;
+          mpDrag = false;
+          mpSwitch.classList.remove('dragging');
+          var r = mpSwitchRect || mpSwitch.getBoundingClientRect();
+          mpSel.tab = (e.clientX - r.left) >= r.width * 0.5 ? 'multi' : 'solo';
+          AC.Audio.uiClick();
+          mpRender();
+        };
+        mpSwitch.addEventListener('pointerup', mpDragEnd);
+        mpSwitch.addEventListener('pointercancel', mpDragEnd);
+      }
+      var mpBackEl = document.getElementById('mpCancel');
+      if (mpBackEl) mpBackEl.addEventListener('click', function (e) { e.preventDefault(); mpBack(); });
+      if (mpStartBtn) mpStartBtn.addEventListener('click', function (e) {
         e.preventDefault();
+        if (mpSel.tab !== 'solo') return;
         AC.Audio.uiConfirm();
-        closeModePick();
         AC.Game.startGame(mpSel.period, mpSel.theater);
       });
-      /* 点遮罩空白处关闭（与抽屉同一套行为） */
-      modePick.addEventListener('click', function (e) {
-        if (e.target === modePick) { AC.Audio.uiClick(); closeModePick(); }
-      });
-      /* Esc：捕获阶段抢先，避免被 Player 的 keydown 吃掉 */
+      /* Esc：整页选择态 → 回大厅。捕获阶段抢先，别让 Player 的 Esc 吃掉。 */
       window.addEventListener('keydown', function (e) {
         if (!modePick || modePick.classList.contains('hidden')) return;
         if (e.key === 'Escape' || e.code === 'Escape') {
-          e.preventDefault(); e.stopPropagation(); closeModePick();
+          e.preventDefault(); e.stopPropagation(); mpBack();
         }
       }, true);
+      mpRender();
     }
+
     on('btnResume', function () { AC.Audio.uiClick(); AC.Lobby.closeSheets(); AC.Game.resumeGame(); });
     /* 暂停界面调整设置：打开共用的「系统设置」抽屉（Esc 已由 Lobby
        在捕获阶段拦截为"关抽屉"，不会误触继续任务）。 */
