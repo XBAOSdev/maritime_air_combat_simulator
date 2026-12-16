@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>XBAOS海上空战模拟</title>
-<link rel="stylesheet" href="styles.css?v=3.8.5">
+<link rel="stylesheet" href="styles.css?v=3.8.12">
 <!-- B站 Toy JS SDK：只在 B站 /toy/<slug>/ 页面里由平台真正可用。
      【第 52 轮】改成**按环境条件注入**：
        本地（file:// / localhost / 127.0.0.1 / ?local=1 / localStorage.ac3d_local=1）
@@ -89,7 +89,7 @@
 
         <!-- 版本号与日期：语义化版本 vMAJOR.MINOR.PATCH_YYYY-MM-DD，钉在面板左上角。
              改版必须同步这里（规则见项目 MEMORY.md「版本号」一节）。 -->
-        <span class="lb-ver lb-ver-corner" id="lbVer">v3.8.6_2026-12-16</span>
+        <span class="lb-ver lb-ver-corner" id="lbVer">v3.8.19_2026-12-16</span>
 
         <!-- ---------------- 顶部正中：品牌 / 主标题 / 副标题 ---------------- -->
         <header class="lb-head">
@@ -188,6 +188,18 @@
           </section>
         </div>
 
+        <!-- 正式联机入口（第 135 轮）：多人游戏 tab 默认显示这里。
+             旧工程测试页 #mpMulti 隐藏，在配对码输入框输入 admin 可调出。 -->
+        <div class="mpage-pane mp-home hidden" id="mpHome">
+          <div class="mph-wrap">
+            <p class="mph-notice" id="mphNotice">当前联机仅支持局域网内进行</p>
+            <div class="mph-actions">
+              <button class="btn primary mph-btn" id="mpCreateRoom" type="button">创建房间</button>
+              <button class="btn mph-btn" id="mpJoinRoom" type="button">加入房间</button>
+            </div>
+          </div>
+        </div>
+
         <!-- 多人游戏：暂未开放；以下只是纯前端局域网联机的工程测试。
              不连接任何第三方服务器：WebRTC DataChannel + 手动交换的 SDP 配对码。
              逻辑在 src/20-lantest.js（AC.LanTest）。 -->
@@ -215,6 +227,7 @@
                     <button class="btn lt-btn" id="ltJoin" type="button">加入连接（访客）</button>
                     <button class="btn lt-btn ghost" id="ltReset" type="button">重置</button>
                     <button class="btn lt-btn lt-btn-compat" id="ltCompat" type="button" title="申请麦克风权限。部分手机浏览器/WebView 在授予媒体权限后，才会把 WebRTC 主机的真实内网 IP 作为候选（而不是 .local）。">兼容模式：授权麦克风</button>
+                    <button class="btn lt-btn ghost" id="ltBackHome" type="button">返回正式联机</button>
                   </div>
                 </div>
 
@@ -260,6 +273,84 @@
 
       <button class="btn primary mpage-start" id="btnModeStart" type="button">开始任务</button>
     </section>
+
+    <!-- ============================================================
+         正式联机房间（第 135 轮 · 第一版：房间 / 邀请 / 设置同步）
+         逻辑在 src/21-mp-room.js（AC.MP）。只做横屏；竖屏仍由 rotateOverlay 挡住。
+         ============================================================ -->
+    <section id="mpRoom" class="mpr hidden" aria-label="联机房间">
+      <header class="mpr-top">
+        <button class="mpage-back mpr-leave" id="mprLeave" type="button">
+          <span class="mpage-back-ico" aria-hidden="true">←</span><span id="mprLeaveLabel">离开房间</span>
+        </button>
+        <div class="mpr-title">联机房间 <span class="mpr-count" id="mprCount">1/8 人</span></div>
+        <span class="mpr-role" id="mprRole">房主</span>
+      </header>
+      <div class="mpr-main">
+        <section class="mpr-left" aria-label="玩家列表">
+          <div class="mpr-col-head">
+            <h2>玩家</h2>
+            <button class="btn mpr-invite" id="mprInvite" type="button">＋ 邀请玩家</button>
+          </div>
+          <div class="mpr-players" id="mprPlayers"></div>
+        </section>
+        <section class="mpr-right" aria-label="对局设置">
+          <div class="mpr-settings" id="mprSettings">
+            <h3 class="mpr-h">对局设置</h3>
+            <div class="mpr-set-row mpr-row-dur">
+              <label for="mprDuration">对局时长</label>
+              <div class="mpr-dur">
+                <input type="range" id="mprDuration" min="0" max="3" step="1" value="1" aria-label="对局时长">
+                <output id="mprDurationVal" for="mprDuration">10 分钟</output>
+                <div class="mpr-dur-ticks" aria-hidden="true"><span>5</span><span>10</span><span>15</span><span>无限</span></div>
+              </div>
+            </div>
+            <div class="mpr-set-row">
+              <label for="mprAiA">A 阵营 AI 数量</label>
+              <input class="mpr-ai" type="number" id="mprAiA" min="0" max="16" step="1" inputmode="numeric" value="4">
+            </div>
+            <div class="mpr-set-row">
+              <label for="mprAiB">B 阵营 AI 数量</label>
+              <input class="mpr-ai" type="number" id="mprAiB" min="0" max="16" step="1" inputmode="numeric" value="4">
+            </div>
+            <p class="mpr-hint" id="mprAiHint">两阵营 AI 合计最多 16 架；没有独立的 PVP/PVE 开关，玩家与 AI 的阵营分配自然决定玩法。</p>
+            <div class="mpr-mapwrap">
+              <h3 class="mpr-h">地图</h3>
+              <div class="mpr-mapcard on" aria-current="true">
+                <img src="assets/img/mp-coast.jpg" alt="海岸线地图预览" draggable="false">
+                <div class="mpr-mapmeta">
+                  <strong>海岸线</strong>
+                  <span>陆基基地 vs 海上舰群 · 当前唯一联机地图</span>
+                </div>
+              </div>
+              <div class="mpr-period" role="group" aria-label="联机时段">
+                <button class="mpr-period-btn on" id="mprDay" type="button" data-mpperiod="day">日间</button>
+                <button class="mpr-period-btn" id="mprNight" type="button" data-mpperiod="night">夜间</button>
+              </div>
+            </div>
+          </div>
+          <div class="mpr-go">
+            <button class="btn primary mpr-start" id="mprStart" type="button">开始战斗</button>
+            <div class="mpr-wait" id="mprWait">等待房主开始战斗</div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <div id="mpModal" class="mpm hidden" role="dialog" aria-modal="true" aria-labelledby="mpmTitle">
+      <div class="mpm-card">
+        <header class="mpm-head">
+          <h2 id="mpmTitle">邀请玩家</h2>
+          <span class="mpm-step" id="mpmStep"></span>
+        </header>
+        <div class="mpm-body" id="mpmBody"></div>
+        <footer class="mpm-foot">
+          <span class="mpm-msg" id="mpmMsg" role="status"></span>
+          <button class="mpm-close" id="mpmClose" type="button">关闭</button>
+        </footer>
+      </div>
+    </div>
+    <div id="mpToast" class="mptoast" role="status" aria-live="polite"></div>
 
     <section id="pause" class="panel hidden">
       <div class="panel-inner narrow">
@@ -783,7 +874,9 @@
 <script src="src/17-devtools.js"></script>
 <script src="src/18-sea.js"></script>
 <script src="src/19-display.js"></script>
-<script src="src/20-lantest.js"></script>
+    <script src="src/20-lantest.js"></script>
+    <script src="src/21-mp-room.js?v=3.8.19"></script>
+    <script src="src/24-mp-battle.js?v=3.8.19"></script>
 
 <script>
 (function () {
@@ -806,7 +899,7 @@
       return;
     }
     var missing = [];
-    ['CFG', 'U', 'TX', 'Audio', 'World', 'Cockpit', 'Effects', 'Projectiles', 'Enemy', 'Player', 'HUD', 'Game', 'Lobby', 'Toy', 'Touch', 'Display', 'LanTest']
+    ['CFG', 'U', 'TX', 'Audio', 'World', 'Cockpit', 'Effects', 'Projectiles', 'Enemy', 'Player', 'HUD', 'Game', 'Lobby', 'Toy', 'Touch', 'Display', 'LanTest', 'MP']
       .forEach(function (k) { if (!window.AC || !AC[k]) missing.push(k); });
     if (missing.length) {
       showFatal('模块加载不完整，缺少：<code>' + missing.join(', ') + '</code>');
@@ -839,6 +932,12 @@
     /* ---- 大厅（抽屉 / 设置 / 记录）---- */
     try {
       AC.Lobby.bind();
+    } catch (err) {
+      console.error(err);
+    }
+    /* ---- 正式联机房间（第 135 轮）：入口页按钮 / 房间页 / 邀请弹窗 ---- */
+    try {
+      if (AC.MP && AC.MP.init) AC.MP.init();
     } catch (err) {
       console.error(err);
     }
@@ -887,7 +986,7 @@
        多人页：暂未开放。滑块支持点击与按住拖拽。
        地图 id 仍用 air / sea（Game.theater 的取值不变），只是显示名换成地图名。 */
     var modePick = document.getElementById('modePick');
-    var mpSel = { theater: 'air', period: 'day', tab: 'solo' };
+    var mpSel = { theater: 'air', period: 'day', tab: 'solo', dev: false };
     var mpSwitch = document.getElementById('mpSwitch');
     var mpThumb = document.getElementById('mpThumb');
     var mpStartBtn = document.getElementById('btnModeStart');
@@ -914,23 +1013,34 @@
       }
       if (mpThumb) mpThumb.style.transform = mpSel.tab === 'multi' ? 'translateX(100%)' : 'translateX(0%)';
       var solo = document.getElementById('mpSolo'), multi = document.getElementById('mpMulti');
+      var home = document.getElementById('mpHome');
       if (solo) solo.classList.toggle('hidden', mpSel.tab === 'multi');
-      if (multi) multi.classList.toggle('hidden', mpSel.tab !== 'multi');
+      /* 第 135 轮：多人 tab 默认显示正式联机入口 #mpHome；旧工程页 #mpMulti 只在 mpSel.dev=true 时显示（配对码输入 admin 打开）。 */
+      if (home) home.classList.toggle('hidden', mpSel.tab !== 'multi' || !!mpSel.dev);
+      if (multi) multi.classList.toggle('hidden', mpSel.tab !== 'multi' || !mpSel.dev);
+      modePick.classList.toggle('multi-mode', mpSel.tab === 'multi');
       if (mpStartBtn) mpStartBtn.disabled = (mpSel.tab === 'multi');
       var body = document.getElementById('mpBody');
       if (body) body.scrollTop = 0;
     }
     function mpSetTab(t) {
-      if (mpSel.tab === t) return;
+      if (mpSel.tab === t && !mpSel.dev) return;
       mpSel.tab = t === 'multi' ? 'multi' : 'solo';
+      mpSel.dev = false;
       AC.Audio.uiClick();
       if (AC.LanTest && AC.LanTest.reset) AC.LanTest.reset();   // 换页就断开旧的连接
       mpRender();
     }
+    /* 给 AC.MP 用的视图切换（admin 口令 → 旧工程页；返回 → 正式联机入口）。 */
+    AC.modeView = {
+      showDev: function () { mpSel.tab = 'multi'; mpSel.dev = true; if (AC.LanTest && AC.LanTest.reset) AC.LanTest.reset(); mpRender(); },
+      showHome: function () { mpSel.tab = 'multi'; mpSel.dev = false; mpRender(); }
+    };
     function mpOpen() {
       mpSel.tab = 'solo';
       mpSel.theater = 'air';
       mpSel.period = 'day';
+      mpSel.dev = false;
       mpRender();
       AC.Lobby.closeSheets();
       /* 手机端：在「开始任务」这一次点击里就请求横屏 + 全屏。
@@ -1024,6 +1134,7 @@
       /* Esc：整页选择态 → 回大厅。捕获阶段抢先，别让 Player 的 Esc 吃掉。 */
       window.addEventListener('keydown', function (e) {
         if (!modePick || modePick.classList.contains('hidden')) return;
+        if (AC.MP && AC.MP.isOpen && AC.MP.isOpen()) return;   // 房间/邀请弹窗由 AC.MP 自己处理 Esc
         if (e.key === 'Escape' || e.code === 'Escape') {
           e.preventDefault(); e.stopPropagation(); mpBack();
         }

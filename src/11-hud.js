@@ -1721,6 +1721,27 @@
 
       _qi.copy(player.quat).invert();
 
+      /* 第 137 轮：空气墙 / 战区边界雷达标线（联机雷达同款，同步到单人模式）。
+         世界系里空气墙是以原点为圆心、半径 CFG.world.softBoundary 的圆；
+         雷达以自机为原点并随机头旋转，所以先把「指向世界原点」的方向转到雷达坐标，
+         再把该圆画出来（裁剪在雷达圆盘内）。两套模式都用 softBoundary，
+         对海模式 05-world 会临时改大该值，这里读运行时值所以自动跟随。 */
+      const _wallR = (CFG.world && CFG.world.softBoundary) || 0;
+      if (_wallR > 0 && player && player.pos) {
+        _v.set(-player.pos.x, 0, -player.pos.z).applyQuaternion(_qi);
+        const _wx = cx + (_v.x / range) * R, _wy = cy + (_v.z / range) * R, _wr = (_wallR / range) * R;
+        if (isFinite(_wx) && isFinite(_wy) && isFinite(_wr)) {
+          ctx.save();
+          ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
+          ctx.strokeStyle = 'rgba(255, 188, 95, 0.9)';
+          ctx.lineWidth = 1.6 * S;
+          ctx.setLineDash([5 * S, 4 * S]);
+          ctx.beginPath(); ctx.arc(_wx, _wy, _wr, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+      }
+
       let nearest = null, nearestD = Infinity;
       const plot = (list, isAlly) => {
         for (let i = 0; i < list.length; i++) {

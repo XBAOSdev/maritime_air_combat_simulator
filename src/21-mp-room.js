@@ -1,0 +1,871 @@
+/* ============================================================================
+ * 21-mp-room.js —— 正式联机（第 135 轮第一版：入口 / 房间 / 邀请 / 设置同步）
+ *
+ * 范围：房主权威星型房间，最多 8 人（1 房主 + 7 访客）；手动复制 SDP 邀请码
+ * （每个访客一份独立邀请，公共 STUN 辅助）。房间设置：对局时长、A/B 阵营
+ * AI 数量、地图（海岸线）、昼夜。房主可调整所有人的阵营，访客只能改自己；
+ * 访客的所有设置只读并实时同步。踢人先确认。admin 口令打开旧工程测试页。
+ *
+ * 注意：这一版先把「房间与配对」做通；开始战斗之后的联机地图 / 权威飞行
+ * 与战斗在后续轮次接入（按钮目前会明确提示尚未接入，不会假装开局）。
+ * 对外入口 AC.MP；网络层按以后可替换信令/ICE 的方式留了 STUN_URLS/配置位。
+ * ========================================================================== */
+(function (AC) {
+  'use strict';
+
+  var MAX_PLAYERS = 8;
+  var AI_TOTAL_MAX = 16;
+  var DEFAULT_AI_A = 4;
+  var DEFAULT_AI_B = 4;
+  var DURATIONS = [5, 10, 15, 'inf'];
+  var GATHER_MS = 9000;
+  /* 第 136 轮修复：手动交换应答码是人工步骤（聊天转发、复制粘贴）可能远超 25 秒，
+     所以「等房主开始连接」不设短超时（只留 10 分钟清理长时间挂着的连接）；
+     房主点「完成连接」后 / 访客开始建连后，才用 ICE 的连接超时 45 秒。 */
+  var CONNECT_MS = 45000;
+  var ANSWER_WAIT_MS = 600000;
+  var STUN_URLS = [
+    'stun:stun.chat.bilibili.com:3478',
+    'stun:stun.qq.com:3478',
+    'stun:stun.miwifi.com:3478'
+  ];
+  var INVITE_HINT = '局域网直连没有统一房间号，每位好友都需单独生成一份邀请码';
+
+  var S = null;
+  var els = null;
+  var wired = false;
+  var toastTimer = null;
+
+  function $(id) { return document.getElementById(id); }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function isHost() { return !!S && S.role === 'host'; }
+  function defaultSettings() {
+    return { aiA: DEFAULT_AI_A, aiB: DEFAULT_AI_B, durationIndex: 1, map: 'coast', period: 'day' };
+  }
+  function newState(role) {
+    return {
+      role: role, selfId: role === 'host' ? 'host' : '', open: false, joined: role === 'host',
+      room: { rev: 0, hostId: 'host', phase: 'lobby', settings: defaultSettings(), players: [] },
+      links: {}, pending: null, hostLink: null, nextPid: 0, modal: null, aiToken: 0
+    };
+  }
+
+  function myName() {
+    var n = '';
+    try { n = (AC.Toy && AC.Toy.nickname && AC.Toy.nickname()) || ''; } catch (e) {}
+    n = String(n || '').trim();
+    return n || '飞行员';
+  }
+
+  function toast(text) {
+    if (!els || !els.toast) return;
+    els.toast.textContent = text || '';
+    els.toast.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { if (els && els.toast) els.toast.classList.remove('on'); }, 2600);
+  }
+
+  function modalMsg(text, cls) {
+    if (!els || !els.modalMsg) return;
+    els.modalMsg.textContent = text || '';
+    els.modalMsg.className = 'mpm-msg' + (cls ? ' ' + cls : '');
+  }
+
+  /* ---------------------------------------------------- 内容安全检测（在线 Toy 强制；离线跳过） */
+  function inOnlineToy() {
+    if (window.AC_LOCAL) return false;
+    try {
+      if (location.protocol !== 'https:' && location.protocol !== 'http:') return false;
+      if (!/(^|\.)bilibili\.com$/i.test(location.hostname)) return false;
+      if (!/\/toy\//.test(location.pathname)) return false;
+    } catch (e) { return false; }
+    return !!(AC.Toy && AC.Toy.present && AC.Toy.present());
+  }
+  async function safetyCheck(text, scene) {
+    if (!inOnlineToy()) return { ok: true };            // 离线包 / 本地测试不拦
+    if (!AC.Toy || !AC.Toy.checkInputSafety) return { ok: false, msg: '内容安全检测不可用，请稍后再试' };
+    try {
+      var r = await AC.Toy.checkInputSafety(text, scene);
+      if (r && r.passed === true) return { ok: true };
+      if (r && r.status === 'rejected') return { ok: false, msg: '输入内容未通过内容安全检测，请修改后重试' };
+      return { ok: false, msg: '内容安全检测暂时不可用，请稍后再试' };
+    } catch (e) {
+      if (e && e.code === 307044) return { ok: false, msg: '输入内容检测请求过于频繁，请稍后再试' };
+      if (e && e.type === 'not_logged_in') return { ok: false, msg: '内容安全检测需要登录 B站 账号' };
+      return { ok: false, msg: '内容安全检测失败，请稍后再试' };
+    }
+  }
+
+  /* ---------------------------------------------------- WebRTC 基础 */
+  function rtcCtor() { return window.RTCPeerConnection || window.webkitRTCPeerConnection || null; }
+  function makePc() {
+    var C = rtcCtor();
+    if (!C) throw new Error('当前环境不支持 WebRTC');
+    return new C({ iceServers: [{ urls: STUN_URLS.slice() }], iceCandidatePoolSize: 0 });
+  }
+  function gatherDone(pc, ms) {
+    return new Promise(function (resolve) {
+      if (pc.iceGatheringState === 'complete') return resolve(true);
+      var done = false, timer = null;
+      function finish(ok) {
+        if (done) return; done = true;
+        clearTimeout(timer);
+        try { pc.removeEventListener('icegatheringstatechange', onS); } catch (e) {}
+        resolve(ok);
+      }
+      function onS() { if (pc.iceGatheringState === 'complete') finish(true); }
+      timer = setTimeout(function () { finish(pc.iceGatheringState === 'complete'); }, ms || GATHER_MS);
+      try { pc.addEventListener('icegatheringstatechange', onS); } catch (e) { finish(false); }
+    });
+  }
+  function sendCtrl(link, msg) {
+    if (!link || !link.ctrl || link.ctrl.readyState !== 'open') return false;
+    try { link.ctrl.send(JSON.stringify(msg)); return true; } catch (e) { return false; }
+  }
+  function closeConn(c) {
+    if (!c) return;
+    c.closed = true;
+    if (c.timer) { clearTimeout(c.timer); c.timer = null; }
+    try { if (c.pc) c.pc.close(); } catch (e) {}
+  }
+  function cancelPending() {
+    if (!S || !S.pending) return;
+    var p = S.pending; S.pending = null; closeConn(p);
+  }
+
+  async function copyText(text) {
+    text = String(text || '');
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (e) {}
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed'; ta.style.left = '-9999px'; ta.style.top = '0';
+      document.body.appendChild(ta); ta.focus(); ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+      if (ta.parentNode) ta.parentNode.removeChild(ta);
+      return ok;
+    } catch (e3) { return false; }
+  }
+
+  /* ==================================================== 房间状态 / 渲染 */
+  function durationLabel(idx) {
+    var v = DURATIONS[idx];
+    return v === 'inf' ? '无限' : v + ' 分钟';
+  }
+
+  function settingsUI() {
+    if (!S) return;
+    var st = S.room.settings, h = isHost();
+    if (document.activeElement !== els.duration) els.duration.value = String(st.durationIndex);
+    els.durationVal.textContent = durationLabel(st.durationIndex);
+    if (document.activeElement !== els.aiA) els.aiA.value = String(st.aiA);
+    if (document.activeElement !== els.aiB) els.aiB.value = String(st.aiB);
+    els.aiA.disabled = !h; els.aiB.disabled = !h; els.duration.disabled = !h;
+    els.day.disabled = !h; els.night.disabled = !h;
+    els.day.classList.toggle('on', st.period !== 'night');
+    els.night.classList.toggle('on', st.period === 'night');
+    els.aiHint.textContent = '当前 AI 合计 ' + (st.aiA + st.aiB) + ' / 16 架（两阵营 AI 合计最多 16 架）。没有独立的 PVP/PVE 开关：玩家与 AI 的阵营分配自然决定玩法。';
+  }
+
+  function renderPlayers() {
+    var wrap = els.players;
+    wrap.textContent = '';
+    var players = S.room.players || [];
+    if (!players.length) {
+      var empty = document.createElement('p');
+      empty.className = 'mpr-empty';
+      empty.textContent = S.role === 'guest' && !S.joined ? '正在加入房间…' : '还没有其他玩家，点右上角「＋ 邀请玩家」邀请好友。';
+      wrap.appendChild(empty);
+      return;
+    }
+    var host = S.role === 'host';
+    for (var i = 0; i < players.length; i++) {
+      (function (p, idx) {
+        var row = document.createElement('div');
+        row.className = 'mpr-player' + (p.role === 'host' ? ' is-host' : '') + (p.id === S.selfId ? ' is-self' : '');
+        var no = document.createElement('span'); no.className = 'mpr-pno'; no.textContent = String(idx + 1);
+        var nm = document.createElement('span'); nm.className = 'mpr-pname'; nm.textContent = p.name; nm.title = p.name;
+        var badge = document.createElement('span'); badge.className = 'mpr-pbadge'; badge.textContent = p.role === 'host' ? '房主' : '访客';
+        var sel = document.createElement('select'); sel.className = 'mpr-faction'; sel.setAttribute('aria-label', p.name + ' 的阵营');
+        var oa = document.createElement('option'); oa.value = 'A'; oa.textContent = 'A 阵营';
+        var ob = document.createElement('option'); ob.value = 'B'; ob.textContent = 'B 阵营';
+        if (p.faction === 'B') ob.selected = true; else oa.selected = true;
+        sel.appendChild(oa); sel.appendChild(ob);
+        sel.disabled = !(host || p.id === S.selfId);
+        sel.addEventListener('change', function () {
+          var f = sel.value === 'B' ? 'B' : 'A';
+          if (host) hostSetFaction(p.id, f);
+          else if (p.id === S.selfId && S.hostLink) sendCtrl(S.hostLink, { t: 'faction', faction: f });
+        });
+        row.appendChild(no); row.appendChild(nm); row.appendChild(badge); row.appendChild(sel);
+        if (host && p.role !== 'host') {
+          var kick = document.createElement('button');
+          kick.type = 'button'; kick.className = 'mpr-kick'; kick.textContent = '移出';
+          kick.addEventListener('click', function () { confirmKick(p.id, p.name); });
+          row.appendChild(kick);
+        }
+        wrap.appendChild(row);
+      })(players[i], i);
+    }
+  }
+
+  function renderRoom() {
+    if (!els || !els.room) return;
+    if (!S) { els.room.classList.add('hidden'); return; }
+    var host = isHost();
+    var count = (S.room.players || []).length;
+    els.count.textContent = count + '/' + MAX_PLAYERS + ' 人';
+    els.role.textContent = host ? '房主' : (S.joined ? '访客' : '访客（连接中）');
+    els.role.classList.toggle('is-host', host);
+    els.leaveLabel.textContent = host ? '解散房间' : '离开房间';
+    var leftCol = els.room.querySelector('.mpr-left');
+    if (leftCol) leftCol.classList.toggle('is-guest', !host);
+    els.invite.classList.toggle('hidden', !host || count >= MAX_PLAYERS);
+    els.start.classList.toggle('hidden', !host);
+    els.wait.classList.toggle('hidden', host);
+    els.wait.textContent = S.joined ? '等待房主开始战斗' : '正在加入房间…';
+    settingsUI();
+    renderPlayers();
+  }
+
+  function broadcastRoom(exceptPid) {
+    if (!S || S.role !== 'host') return;
+    var room = clone(S.room);
+    for (var pid in S.links) {
+      if (!Object.prototype.hasOwnProperty.call(S.links, pid)) continue;
+      if (pid === exceptPid) continue;
+      sendCtrl(S.links[pid], { t: 'room', room: room });
+    }
+  }
+  function sendRoomTo(link, pid) {
+    if (!link || !S) return;
+    sendCtrl(link, { t: 'room', room: clone(S.room), you: pid });
+  }
+  function bumpRoom() {
+    if (!S || S.role !== 'host') return;
+    S.room.rev++;
+    broadcastRoom();
+    renderRoom();
+  }
+
+  /* ==================================================== 房主：邀请 / 加入 / 踢人 */
+  function hostSetFaction(pid, faction) {
+    if (!S || S.role !== 'host' || (faction !== 'A' && faction !== 'B')) return;
+    var arr = S.room.players;
+    for (var i = 0; i < arr.length; i++) {
+      if (arr[i].id === pid) {
+        if (arr[i].faction !== faction) { arr[i].faction = faction; bumpRoom(); }
+        return;
+      }
+    }
+  }
+  function makeUniqueName(base) {
+    base = String(base || '').trim().slice(0, 32) || '飞行员';
+    var names = {};
+    for (var i = 0; i < S.room.players.length; i++) names[S.room.players[i].name] = true;
+    if (!names[base]) return base;
+    for (var n = 2; n < 100; n++) { var c = base + ' ' + n; if (!names[c]) return c; }
+    return base + ' ' + (S.room.players.length + 1);
+  }
+  function hostOnCtrl(p, ev) {
+    if (!S || p.closed) return;
+    var msg = null;
+    try { msg = JSON.parse(ev.data); } catch (e) { return; }
+    if (!msg || !msg.t) return;
+    if (!p.joined) {
+      if (msg.t === 'hello') acceptGuest(p, msg);
+      return;
+    }
+    if (msg.t === 'faction') { hostSetFaction(p.pid, msg.faction === 'B' ? 'B' : 'A'); return; }
+    if (AC.MP && AC.MP.Match && AC.MP.Match.isActive && AC.MP.Match.isActive()) AC.MP.Match.onHostMessage(p.pid, msg);
+  }
+  function attachHostChannel(p, label, ch) {
+    try { ch.binaryType = 'arraybuffer'; } catch (e) {}
+    ch.onopen = function () { /* 等待访客 hello；两条都打开后访客才发 */ };
+    ch.onclose = function () { if (!p.closed) hostChannelGone(p); };
+    ch.onerror = function () {};
+    if (label === 'ctrl') ch.onmessage = function (ev) { hostOnCtrl(p, ev); };
+  }
+  function attachHostPc(p) {
+    p.pc.onconnectionstatechange = function () {
+      if (!S || p.closed) return;
+      if (p.pc.connectionState === 'failed' || p.pc.connectionState === 'closed') hostChannelGone(p);
+    };
+    p.pc.oniceconnectionstatechange = function () {
+      if (!S || p.closed) return;
+      if (p.pc.iceConnectionState === 'failed') hostChannelGone(p);
+    };
+  }
+  function hostChannelGone(p) {
+    if (!S || p.closed) return;
+    if (p.joined) { removeGuest(p.pid, '连接已断开'); return; }
+    if (S.pending === p) {
+      failInvite(p, '连接失败，请重新生成邀请码后再试。');
+    }
+  }
+  function acceptGuest(p, msg) {
+    if (!S || S.pending !== p || p.joined || S.matchActive) return;
+    p.joined = true;
+    if (p.timer) { clearTimeout(p.timer); p.timer = null; }
+    p.name = makeUniqueName(msg.name || '飞行员');
+    var pid = p.pid;
+    S.links[pid] = p;
+    S.pending = null;
+    S.room.players.push({ id: pid, name: p.name, role: 'guest', faction: 'A' });
+    S.room.rev++;
+    /* 先给新访客一份带 you 的完整快照，再给原有访客广播不含新人的旧列表？不，大家都要完整列表。 */
+    sendRoomTo(p, pid);
+    broadcastRoom(pid);
+    /* 关闭弹窗（直接隐藏，不调用 closeModal，避免关掉刚加入的连接） */
+    S.modal = null;
+    els.modal.classList.add('hidden');
+    els.modalBody.textContent = '';
+    renderRoom();
+    toast(p.name + ' 已加入房间');
+  }
+  function removeGuest(pid, reason, kicked) {
+    if (!S || S.role !== 'host') return;
+    var p = S.links[pid];
+    if (!p) return;
+    delete S.links[pid];
+    var arr = S.room.players, idx = -1;
+    for (var i = 0; i < arr.length; i++) if (arr[i].id === pid) { idx = i; break; }
+    if (idx >= 0) arr.splice(idx, 1);
+    S.room.rev++;
+    if (kicked) sendCtrl(p, { t: 'kicked' });
+    closeConn(p);
+    broadcastRoom();
+    renderRoom();
+    if (idx >= 0) toast((kicked ? '已移出 ' : '') + (p.name || '访客') + (kicked ? '' : ' 已断开'));
+  }
+  function confirmKick(pid, name) {
+    if (!S || S.role !== 'host') return;
+    if (typeof window.confirm === 'function' && !window.confirm('确定将「' + name + '」移出房间吗？')) return;
+    removeGuest(pid, 'kicked', true);
+  }
+
+  function createHostPending() {
+    var pc = makePc();
+    var p = { pc: pc, ctrl: null, fast: null, offer: '', pid: 'g' + (++S.nextPid), joined: false, closed: false, busy: false, timer: null };
+    p.ctrl = pc.createDataChannel('ctrl', { ordered: true });
+    p.fast = pc.createDataChannel('fast', { ordered: false, maxRetransmits: 0 });
+    attachHostChannel(p, 'ctrl', p.ctrl);
+    attachHostChannel(p, 'fast', p.fast);
+    attachHostPc(p);
+    return p;
+  }
+
+  function failInvite(p, message) {
+    if (!S || S.pending !== p) return;
+    p.busy = false;
+    if (!S.modal) return;
+    S.modal = Object.assign(S.modal, { step: 'invite-error', message: message || '连接失败，请重新生成邀请码。' });
+    renderModal();
+  }
+
+  async function openInviteModal() {
+    if (!S || S.role !== 'host') return;
+    if (S.matchActive) { toast('对局已开始，房间已锁定，不能再邀请玩家'); return; }
+    if (S.room.players.length >= MAX_PLAYERS) { toast('房间已满 ' + MAX_PLAYERS + '/' + MAX_PLAYERS); return; }
+    AC.Audio && AC.Audio.uiClick && AC.Audio.uiClick();
+    cancelPending();
+    var p;
+    try { p = createHostPending(); } catch (e) { toast(e.message || '无法创建连接'); return; }
+    S.pending = p;
+    S.modal = { kind: 'invite', step: 'preparing' };
+    renderModal();
+    try {
+      var offer = await p.pc.createOffer();
+      await p.pc.setLocalDescription(offer);
+      if (!S || S.pending !== p) return;
+      await gatherDone(p.pc, GATHER_MS);
+      if (!S || S.pending !== p) return;
+      p.offer = (p.pc.localDescription && p.pc.localDescription.sdp) || '';
+      if (S.modal && S.modal.kind === 'invite') { S.modal.copyFailed = false; S.modal.step = 'invite-ready'; renderModal(); }
+    } catch (e) {
+      failInvite(p, '生成邀请码失败：' + (e && e.message ? e.message : String(e)));
+    }
+  }
+
+  async function onInviteConnect() {
+    if (!S || !S.pending) return;
+    var p = S.pending;
+    var input = document.getElementById('mpmCodeInput');
+    var raw = input ? input.value.replace(/\r/g, '').trim() : '';
+    if (!raw) { modalMsg('请先粘贴好友回传的应答码', 'err'); return; }
+    if (raw.indexOf('v=0') !== 0) { modalMsg('应答码不完整：应以 v=0 开头', 'err'); return; }
+    if (p.busy) return;
+    p.busy = true;
+    modalMsg('正在做内容安全检测…');
+    var ck = await safetyCheck(raw, 'mp_answer');
+    if (!S || S.pending !== p) return;
+    if (!ck.ok) { p.busy = false; modalMsg(ck.msg, 'err'); return; }
+    modalMsg('');
+    try { await p.pc.setRemoteDescription({ type: 'answer', sdp: raw + '\n' }); }
+    catch (e) { if (S && S.pending === p) { p.busy = false; modalMsg('应答码无效或已过期：' + (e && e.message ? e.message : '解析失败'), 'err'); } return; }
+    if (!S || S.pending !== p) return;
+    p.busy = false;
+    if (S.modal) { S.modal.step = 'invite-waiting'; renderModal(); }
+    /* 房主点了「完成连接」之后才开始计算连接超时（45 秒）；此前的发码/转发不限时。 */
+    if (!p.timer) p.timer = setTimeout(function () {
+      if (S && S.pending === p) failInvite(p, '连接超时，请重新生成邀请码后再试。');
+    }, CONNECT_MS);
+  }
+
+  function openDevFromModal() {
+    if (!S) return;
+    leaveRoom();
+    if (AC.modeView && AC.modeView.showDev) AC.modeView.showDev();
+  }
+
+  /* ==================================================== 访客：加入 */
+  function guestMaybeHello(p) {
+    if (!S || S.role !== 'guest' || p.closed || p.helloDone) return;
+    if (!p.ctrl || !p.fast) return;
+    if (p.ctrl.readyState !== 'open' || p.fast.readyState !== 'open') return;
+    p.helloDone = true;
+    sendCtrl(p, { t: 'hello', name: myName(), proto: 1 });
+  }
+  function guestOnCtrl(p, ev) {
+    if (!S || p.closed) return;
+    var msg = null;
+    try { msg = JSON.parse(ev.data); } catch (e) { return; }
+    if (!msg || !msg.t) return;
+    if (msg.t === 'room') {
+      if (S.role !== 'guest' || !msg.room) return;
+      if (p !== S.pending && p !== S.hostLink) return;
+      var incoming = msg.room;
+      if (S.joined && incoming.rev < S.room.rev) return;
+      if (S.pending === p) {
+        /* 第一条 room 快照：正式加入成功 */
+        p.everConnected = true;
+        if (p.timer) { clearTimeout(p.timer); p.timer = null; }
+        S.pending = null; S.hostLink = p; S.joined = true;
+        if (msg.you) S.selfId = msg.you;
+        S.room = clone(incoming);
+        S.modal = null;
+        els.modal.classList.add('hidden');
+        els.modalBody.textContent = '';
+        renderRoom();
+        toast('已加入房间');
+      } else {
+        if (msg.you) S.selfId = msg.you;
+        S.room = clone(incoming);
+        renderRoom();
+      }
+    } else if (msg.t === 'kicked') {
+      closeConn(p);
+      if (AC.MP && (AC.MP.Battle && AC.MP.Battle.isActive && AC.MP.Battle.isActive())) AC.MP.Battle.leaveToRoom('你已被房主移出房间');
+      else leaveRoom('你已被房主移出房间');
+    } else if (msg.t === 'closed') {
+      closeConn(p);
+      if (AC.MP && (AC.MP.Battle && AC.MP.Battle.isActive && AC.MP.Battle.isActive())) AC.MP.Battle.leaveToRoom('房主已解散房间');
+      else leaveRoom('房主已解散房间');
+    } else if (msg.t === 'mp-start') {
+      if (AC.MP && AC.MP.Battle && AC.MP.Battle.startGuest) AC.MP.Battle.startGuest(msg);
+    } else if (msg.t === 'start') {
+      if (AC.MP && AC.MP.Match && AC.MP.Match.startGuest) AC.MP.Match.startGuest(msg);
+    } else if (msg.t === 'return-room') {
+      if (AC.MP && AC.MP.Match && AC.MP.Match.onGuestMessage) AC.MP.Match.onGuestMessage(msg);
+    } else if (AC.MP && AC.MP.Match && AC.MP.Match.isActive && AC.MP.Match.isActive()) {
+      AC.MP.Match.onGuestMessage(msg);
+    }
+  }
+  function guestConnGone(p) {
+    if (!S || p.closed) return;
+    if (p === S.hostLink) {
+      if (AC.MP && (AC.MP.Battle && AC.MP.Battle.isActive && AC.MP.Battle.isActive())) AC.MP.Battle.leaveToRoom('与房主的连接已断开');
+      else leaveRoom('与房主的连接已断开');
+      return;
+    }
+    else if (p === S.pending) {
+      closeConn(p); if (S && S.pending === p) S.pending = null;
+      if (S && S.modal) { S.modal = Object.assign(S.modal, { step: 'join-error', message: '连接失败或等待超时，请点「重新加入」；如仍失败请让房主重新生成邀请码。' }); renderModal(); }
+      else leaveRoom('与房主的连接已断开');
+    }
+  }
+  function createGuestConn() {
+    var pc = makePc();
+    var p = { pc: pc, ctrl: null, fast: null, answer: '', closed: false, busy: false, helloDone: false, timer: null, everConnected: false };
+    pc.ondatachannel = function (ev) {
+      var ch = ev.channel;
+      try { ch.binaryType = 'arraybuffer'; } catch (e) {}
+      var isCtrl = ch.label === 'ctrl';
+      if (isCtrl) { p.ctrl = ch; ch.onmessage = function (e) { guestOnCtrl(p, e); }; }
+      else { p.fast = ch; }
+      ch.onopen = function () { guestMaybeHello(p); };
+      ch.onclose = function () {
+        if (p.closed) return;
+        /* 访客还在等房主粘贴应答码时（连接从未真正建立），通道/ICE 的 close/failed 都不算失败 */
+        if (S && S.pending === p && !p.everConnected) return;
+        guestConnGone(p);
+      };
+      ch.onerror = function () {};
+      guestMaybeHello(p);
+    };
+    pc.onconnectionstatechange = function () {
+      if (!S || p.closed) return;
+      if (pc.connectionState === 'connected') p.everConnected = true;
+      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+        /* 第 136 轮补修：访客生成应答码后、房主尚未点「完成连接」之前，
+           访客端的 ICE 可能因为对端还没 setRemoteDescription 而先变成 failed / checking 超时。
+           这不是最终失败 —— 此时不能关 PC、不能报超时，继续等房主粘贴并连接即可。 */
+        if (S.pending === p && !p.everConnected) return;
+        guestConnGone(p);
+      }
+    };
+    pc.oniceconnectionstatechange = function () {
+      if (!S || p.closed) return;
+      if (pc.iceConnectionState === 'failed' && S.pending === p && !p.everConnected) return;
+      if (pc.iceConnectionState === 'failed') guestConnGone(p);
+    };
+    return p;
+  }
+  function openJoinModal() {
+    if (!S || S.role !== 'guest' || S.joined) return;
+    cancelPending();
+    S.modal = { kind: 'join', step: 'join-input', copyFailed: false };
+    renderModal();
+  }
+  async function onGuestGenerate() {
+    if (!S || S.role !== 'guest' || S.pending || !S.modal) return;
+    var input = document.getElementById('mpmCodeInput');
+    var raw = input ? input.value.replace(/\r/g, '').trim() : '';
+    if (!raw) { modalMsg('请先粘贴房主发来的邀请码', 'err'); return; }
+    if (raw.indexOf('v=0') !== 0) { modalMsg('邀请码不完整：应以 v=0 开头', 'err'); return; }
+    if (S.modal.busy) return;
+    S.modal.busy = true;
+    modalMsg('正在做内容安全检测…');
+    var ck = await safetyCheck(raw, 'mp_invite');
+    if (!S || S.modal === null || S.role !== 'guest') return;
+    if (!ck.ok) { S.modal.busy = false; modalMsg(ck.msg, 'err'); return; }
+    modalMsg('');
+    var p;
+    try { p = createGuestConn(); } catch (e) { S.modal.busy = false; modalMsg(e.message || '无法创建连接', 'err'); return; }
+    S.pending = p;
+    try {
+      await p.pc.setRemoteDescription({ type: 'offer', sdp: raw + '\n' });
+      var ans = await p.pc.createAnswer();
+      await p.pc.setLocalDescription(ans);
+    } catch (e3) {
+      if (S && S.pending === p) { S.pending = null; closeConn(p); if (S.modal) S.modal.busy = false; modalMsg('邀请码无效或已过期：' + (e3 && e3.message ? e3.message : '解析失败'), 'err'); }
+      return;
+    }
+    if (!S || S.pending !== p) return;
+    if (S.modal) S.modal.busy = false;
+    if (S.modal) { S.modal.step = 'join-gathering'; renderModal(); }
+    await gatherDone(p.pc, GATHER_MS);
+    if (!S || S.pending !== p) return;
+    p.answer = (p.pc.localDescription && p.pc.localDescription.sdp) || '';
+    if (S.modal) { S.modal.copyFailed = false; S.modal.step = 'join-answer'; renderModal(); }
+    /* 第 136 轮：这里以前是 25 秒，从「应答码生成」就开始倒计时；
+       但房主可能还在把应答码发到聊天 / 复制 / 粘贴，很容易先被访客端掐断。
+       现在把人工转发等待放宽到 10 分钟（只作清理）；真正的建连超时由房主点
+       完成连接后 45 秒 / 访客 ICE failed 事件决定。 */
+    if (!p.timer) p.timer = setTimeout(function () { if (S && S.pending === p) guestConnGone(p); }, ANSWER_WAIT_MS);
+  }
+
+  /* ==================================================== 弹窗渲染（一次只做一步） */
+  function setModal(patch) {
+    if (!S || !S.modal) return;
+    S.modal = Object.assign(S.modal, patch);
+    renderModal();
+  }
+  function renderModal() {
+    if (!els || !els.modal) return;
+    if (!S || !S.modal || !S.open) { els.modal.classList.add('hidden'); return; }
+    els.modal.classList.remove('hidden');
+    modalMsg('');
+    var m = S.modal, b = els.modalBody;
+    function bind(id, fn) { var e = document.getElementById(id); if (e) e.addEventListener('click', fn); }
+    function bindAdminInput() {
+      var t = document.getElementById('mpmCodeInput');
+      if (t) t.addEventListener('input', function () {
+        if (this.value.trim().toLowerCase() === 'admin' && S) openDevFromModal();
+      });
+    }
+    if (m.kind === 'invite') {
+      els.modalTitle.textContent = '邀请玩家';
+      if (m.step === 'preparing') {
+        els.modalStep.textContent = '正在准备';
+        b.innerHTML = '<div class="mpm-wait"><span class="mpm-spin"></span><span>正在生成邀请码（收集连接候选，最多 9 秒）…</span></div>';
+      } else if (m.step === 'invite-ready') {
+        els.modalStep.textContent = '第 1 步 / 共 2 步';
+        b.innerHTML = '<p class="mpm-lead">把这份邀请码发给一位好友</p>' +
+          '<textarea class="mpm-code" id="mpmCode" readonly spellcheck="false" autocomplete="off"></textarea>' +
+          '<p class="mpm-hint">' + INVITE_HINT + '</p>' +
+          '<div class="mpm-actions"><button class="btn primary mpm-primary" id="mpmCopy" type="button">复制邀请码</button>' +
+          (m.copyFailed ? '<button class="mpm-link" id="mpmNext" type="button">我已复制，下一步</button>' : '') + '</div>';
+        var codeEl = document.getElementById('mpmCode');
+        if (codeEl) codeEl.value = (S.pending && S.pending.offer) || '';
+        bind('mpmCopy', async function () {
+          if (!S || !S.pending) return;
+          var ok = await copyText(S.pending.offer);
+          if (!S || !S.modal) return;
+          if (ok) { S.modal.copyFailed = false; setModal({ step: 'invite-answer' }); }
+          else { S.modal.copyFailed = true; renderModal(); modalMsg('复制失败，请长按上面的邀请码全选复制。', 'err'); }
+        });
+        bind('mpmNext', function () { if (S && S.modal) { S.modal.copyFailed = false; setModal({ step: 'invite-answer' }); } });
+      } else if (m.step === 'invite-answer') {
+        els.modalStep.textContent = '第 2 步 / 共 2 步';
+        b.innerHTML = '<p class="mpm-lead">粘贴好友回传的应答码</p>' +
+          '<textarea class="mpm-code" id="mpmCodeInput" spellcheck="false" autocomplete="off" placeholder="好友发回的应答码粘贴到这里"></textarea>' +
+          '<div class="mpm-actions"><button class="btn primary mpm-primary" id="mpmConnect" type="button">完成连接</button>' +
+          '<button class="mpm-link" id="mpmRegen" type="button">重新生成邀请码</button></div>';
+        bindAdminInput();
+        bind('mpmConnect', function () { onInviteConnect(); });
+        bind('mpmRegen', function () { if (S) { cancelPending(); openInviteModal(); } });
+        var inp = document.getElementById('mpmCodeInput'); if (inp) inp.focus();
+      } else if (m.step === 'invite-waiting') {
+        els.modalStep.textContent = '等待连接';
+        b.innerHTML = '<div class="mpm-wait"><span class="mpm-spin"></span><span>正在连接好友…请让好友把应答码发给你后等待连接建立。</span></div>';
+      } else if (m.step === 'invite-error') {
+        els.modalStep.textContent = '连接失败';
+        b.innerHTML = '<p class="mpm-lead mpm-err">' + String(m.message || '连接失败') + '</p>' +
+          '<div class="mpm-actions"><button class="btn primary mpm-primary" id="mpmRegen" type="button">重新生成邀请码</button></div>';
+        bind('mpmRegen', function () { if (S) { cancelPending(); openInviteModal(); } });
+      }
+    } else if (m.kind === 'join') {
+      els.modalTitle.textContent = '加入房间';
+      if (m.step === 'join-input') {
+        els.modalStep.textContent = '第 1 步 / 共 2 步';
+        b.innerHTML = '<p class="mpm-lead">粘贴房主发来的邀请码</p>' +
+          '<textarea class="mpm-code" id="mpmCodeInput" spellcheck="false" autocomplete="off" placeholder="房主发来的邀请码粘贴到这里"></textarea>' +
+          '<div class="mpm-actions"><button class="btn primary mpm-primary" id="mpmGen" type="button">生成应答码</button></div>';
+        bindAdminInput();
+        bind('mpmGen', function () { onGuestGenerate(); });
+        var gi = document.getElementById('mpmCodeInput'); if (gi) gi.focus();
+      } else if (m.step === 'join-gathering') {
+        els.modalStep.textContent = '正在准备';
+        b.innerHTML = '<div class="mpm-wait"><span class="mpm-spin"></span><span>正在生成应答码（收集连接候选，最多 9 秒）…</span></div>';
+      } else if (m.step === 'join-answer') {
+        els.modalStep.textContent = '第 2 步 / 共 2 步';
+        b.innerHTML = '<p class="mpm-lead">点下面按钮复制应答码，然后发给房主</p>' +
+          '<textarea class="mpm-code" id="mpmCode" readonly spellcheck="false" autocomplete="off"></textarea>' +
+          '<div class="mpm-actions"><button class="btn primary mpm-primary" id="mpmCopy" type="button">复制应答码</button>' +
+          (m.copyFailed ? '<button class="mpm-link" id="mpmNext" type="button">我已复制，下一步</button>' : '') + '</div>' +
+          '<p class="mpm-hint">房主粘贴你的应答码并点「完成连接」后，这里会自动进入房间。</p>';
+        var ac = document.getElementById('mpmCode'); if (ac) ac.value = (S.pending && S.pending.answer) || '';
+        bind('mpmCopy', async function () {
+          if (!S || !S.pending) return;
+          var ok = await copyText(S.pending.answer);
+          if (!S || !S.modal) return;
+          if (ok) { S.modal.copyFailed = false; setModal({ step: 'join-waiting' }); }
+          else { S.modal.copyFailed = true; renderModal(); modalMsg('复制失败，请长按上面的应答码全选复制。', 'err'); }
+        });
+        bind('mpmNext', function () { if (S && S.modal) { S.modal.copyFailed = false; setModal({ step: 'join-waiting' }); } });
+      } else if (m.step === 'join-waiting') {
+        els.modalStep.textContent = '等待房主';
+        b.innerHTML = '<div class="mpm-wait"><span class="mpm-spin"></span><span>已复制应答码。把它发给房主，等待房主点「完成连接」…（发码环节不限时，房主未点之前不会超时）</span></div>' +
+          '<div class="mpm-actions"><button class="mpm-link" id="mpmRestart" type="button">收不到？重新开始</button></div>';
+        bind('mpmRestart', function () { if (S) { cancelPending(); openJoinModal(); } });
+      } else if (m.step === 'join-error') {
+        els.modalStep.textContent = '连接失败';
+        b.innerHTML = '<p class="mpm-lead mpm-err">' + String(m.message || '连接失败') + '</p>' +
+          '<div class="mpm-actions"><button class="btn primary mpm-primary" id="mpmRestart" type="button">重新加入</button></div>';
+        bind('mpmRestart', function () { if (S) { cancelPending(); openJoinModal(); } });
+      }
+    }
+  }
+
+  function closeModal() {
+    if (!S || !S.modal) return;
+    var wasGuest = S.role === 'guest' && !S.joined;
+    S.modal = null;
+    if (S.pending) cancelPending();
+    els.modal.classList.add('hidden');
+    els.modalBody.textContent = '';
+    if (wasGuest) { leaveRoom(); return; }
+    renderRoom();
+  }
+
+  /* ==================================================== 设置（房主变更并广播） */
+  async function onAiChange(which) {
+    if (!S || S.role !== 'host') return;
+    var el = which === 'aiA' ? els.aiA : els.aiB;
+    var raw = String(el.value || '').trim();
+    var v = Number(raw);
+    var old = S.room.settings[which];
+    if (raw === '' || !isFinite(v) || Math.floor(v) !== v || v < 0 || v > 16) {
+      toast('AI 数量请输入 0~16 的整数'); el.value = String(old); return;
+    }
+    var other = which === 'aiA' ? S.room.settings.aiB : S.room.settings.aiA;
+    if (v + other > AI_TOTAL_MAX) { toast('两阵营 AI 合计最多 ' + AI_TOTAL_MAX + ' 架'); el.value = String(old); return; }
+    var token = ++S.aiToken;
+    var ck = await safetyCheck(String(v), 'mp_ai_count');
+    if (!S || S.role !== 'host' || token !== S.aiToken) return;
+    if (!ck.ok) { toast(ck.msg || '输入内容未通过检测'); el.value = String(S.room.settings[which]); return; }
+    if (S.room.settings[which] !== v) {
+      S.room.settings[which] = v;
+      S.room.rev++;
+      broadcastRoom();
+    }
+    renderRoom();
+  }
+  function onDurationInput() {
+    if (!S || S.role !== 'host') return;
+    var v = Number(els.duration.value);
+    if (!isFinite(v) || Math.floor(v) !== v || v < 0 || v > 3) return;
+    els.durationVal.textContent = durationLabel(v);
+    if (S.room.settings.durationIndex !== v) {
+      S.room.settings.durationIndex = v; S.room.rev++; broadcastRoom();
+    }
+  }
+  function setPeriod(p) {
+    if (!S || S.role !== 'host' || (p !== 'day' && p !== 'night')) return;
+    if (S.room.settings.period === p) return;
+    S.room.settings.period = p; bumpRoom();
+  }
+
+  /* ==================================================== 生命周期 */
+  function getEls() {
+    return {
+      room: $('mpRoom'), leave: $('mprLeave'), leaveLabel: $('mprLeaveLabel'), count: $('mprCount'), role: $('mprRole'),
+      invite: $('mprInvite'), players: $('mprPlayers'), aiA: $('mprAiA'), aiB: $('mprAiB'), aiHint: $('mprAiHint'),
+      duration: $('mprDuration'), durationVal: $('mprDurationVal'), day: $('mprDay'), night: $('mprNight'),
+      start: $('mprStart'), wait: $('mprWait'), modal: $('mpModal'), modalTitle: $('mpmTitle'), modalStep: $('mpmStep'),
+      modalBody: $('mpmBody'), modalMsg: $('mpmMsg'), modalClose: $('mpmClose'), toast: $('mpToast')
+    };
+  }
+
+  function createRoom() {
+    AC.Audio && AC.Audio.uiClick && AC.Audio.uiClick();
+    if (S) leaveRoom();
+    S = newState('host'); S.open = true;
+    S.room.players = [{ id: 'host', name: myName(), role: 'host', faction: 'A' }];
+    S.selfId = 'host';
+    if (els.room) els.room.classList.remove('hidden');
+    renderRoom();
+    setTimeout(function () {
+      if (S && S.role === 'host' && S.open && S.room.players.length === 1 && !S.modal) openInviteModal();
+    }, 220);
+  }
+  function joinRoom() {
+    AC.Audio && AC.Audio.uiClick && AC.Audio.uiClick();
+    if (S) leaveRoom();
+    S = newState('guest'); S.open = true;
+    if (els.room) els.room.classList.remove('hidden');
+    renderRoom();
+    openJoinModal();
+  }
+  function leaveRoom(msg) {
+    if (!S) return;
+    var old = S; S = null;
+    if (old.role === 'host') {
+      for (var pid in old.links) {
+        if (!Object.prototype.hasOwnProperty.call(old.links, pid)) continue;
+        sendCtrl(old.links[pid], { t: 'closed' });
+        closeConn(old.links[pid]);
+      }
+      old.links = {};
+      if (old.pending) closeConn(old.pending);
+    } else {
+      if (old.pending) closeConn(old.pending);
+      if (old.hostLink) closeConn(old.hostLink);
+    }
+    if (els) {
+      if (els.modal) els.modal.classList.add('hidden');
+      if (els.modalBody) els.modalBody.textContent = '';
+      if (els.room) els.room.classList.add('hidden');
+    }
+    if (AC.modeView && AC.modeView.showHome) AC.modeView.showHome();
+    if (msg) toast(msg);
+  }
+  function onLeaveClick() {
+    if (!S) return;
+    var host = S.role === 'host';
+    var text = host ? '确定解散房间？所有访客都会断开。' : '确定离开房间？';
+    if (typeof window.confirm === 'function' && !window.confirm(text)) return;
+    leaveRoom(host && S.room.players.length > 1 ? '房间已解散' : '');
+  }
+
+  /* 第 137 轮：开局条件 —— 房主一个人也可以开局（本地房 + AI 测试），
+     但 A、B 两边都必须至少有 1 架飞机：玩家数 + 该阵营 AI 数 >= 1。
+     若所有玩家都在 A 而 B 的 AI=0 -> 对面是空的，不能开局。 */
+  function sideCounts() {
+    var c = { A: 0, B: 0 };
+    if (!S) return c;
+    var arr = S.room.players || [];
+    for (var i = 0; i < arr.length; i++) c[arr[i].faction === 'B' ? 'B' : 'A']++;
+    c.A += Number(S.room.settings.aiA) || 0;
+    c.B += Number(S.room.settings.aiB) || 0;
+    return c;
+  }
+  function canStartBattle() {
+    var c = sideCounts();
+    return c.A >= 1 && c.B >= 1;
+  }
+
+  function init() {
+    if (wired) return;
+    wired = true;
+    els = getEls();
+    if (!els.room) return;
+    var bCreate = $('mpCreateRoom'), bJoin = $('mpJoinRoom'), bBack = $('ltBackHome');
+    if (bCreate) bCreate.addEventListener('click', function (e) { e.preventDefault(); createRoom(); });
+    if (bJoin) bJoin.addEventListener('click', function (e) { e.preventDefault(); joinRoom(); });
+    if (bBack) bBack.addEventListener('click', function (e) {
+      e.preventDefault();
+      if (AC.LanTest && AC.LanTest.reset) AC.LanTest.reset();
+      if (AC.modeView) AC.modeView.showHome();
+    });
+    els.leave.addEventListener('click', function (e) { e.preventDefault(); if (AC.Audio) AC.Audio.uiClick(); onLeaveClick(); });
+    els.invite.addEventListener('click', function (e) { e.preventDefault(); openInviteModal(); });
+    els.modalClose.addEventListener('click', function (e) { e.preventDefault(); if (AC.Audio) AC.Audio.uiClick(); closeModal(); });
+    els.aiA.addEventListener('change', function () { onAiChange('aiA'); });
+    els.aiB.addEventListener('change', function () { onAiChange('aiB'); });
+    els.duration.addEventListener('input', onDurationInput);
+    els.day.addEventListener('click', function () { if (AC.Audio) AC.Audio.uiClick(); setPeriod('day'); });
+    els.night.addEventListener('click', function () { if (AC.Audio) AC.Audio.uiClick(); setPeriod('night'); });
+    els.start.addEventListener('click', function (e) {
+      e.preventDefault();
+      if (!isHost()) return;
+      if (!canStartBattle()) {
+        var sc = sideCounts();
+        toast('两侧阵营都至少要有 1 架飞机（现在 A=' + sc.A + '，B=' + sc.B + '）。可把某位玩家换到另一边，或增加对面 AI 数量。');
+        return;
+      }
+      if (AC.Audio) AC.Audio.uiConfirm && AC.Audio.uiConfirm();
+      /* 第 138 轮：联机对局直接跑在原版 Game 上（Battle 桥接）。 */
+      if (AC.MP.Battle && AC.MP.Battle.startHost) {
+        var started = AC.MP.Battle.startHost();
+        if (!started) toast('联机对局暂时无法启动，请稍候重试。');
+      } else {
+        toast('联机对局桥接模块尚未就绪');
+      }
+    });
+    /* Esc：先关弹窗（弹窗关闭=取消本次邀请/加入），再离开房间 */
+    window.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape' && e.code !== 'Escape') return;
+      if (!S || !S.open) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (S.modal) closeModal(); else onLeaveClick();
+    }, true);
+  }
+
+  function showRoomPage() { if (!S) return; els.room.classList.remove('hidden'); renderRoom(); }
+
+  AC.MP = {
+    init: init,
+    isOpen: function () { return !!(S && S.open); },
+    createRoom: createRoom,
+    joinRoom: joinRoom,
+    state: function () { return S; },
+    _copyText: copyText,
+    _safetyCheck: safetyCheck,
+    canStartBattle: canStartBattle,
+    sideCounts: sideCounts,
+    showRoomPage: showRoomPage,
+    leaveRoom: function (msg) { leaveRoom(msg); },
+    toast: toast,
+    _sendToPeer: function (pid, msg) { if (S && S.links[pid]) return sendCtrl(S.links[pid], msg); return false; },
+    _sendToHost: function (msg) { if (S && S.hostLink) return sendCtrl(S.hostLink, msg); return false; },
+    config: { maxPlayers: MAX_PLAYERS, aiTotalMax: AI_TOTAL_MAX, defaultAiA: DEFAULT_AI_A, defaultAiB: DEFAULT_AI_B, durations: DURATIONS.slice(), stunUrls: STUN_URLS.slice(), inviteHint: INVITE_HINT }
+  };
+})(window.AC = window.AC || {});

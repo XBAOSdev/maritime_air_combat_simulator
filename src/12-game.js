@@ -1081,21 +1081,26 @@
       this.time += dt;
 
       if (this.state === 'playing') {
-        if (this.theater === 'sea') {
+        if (this._mpBattle) {
+          /* 第 138 轮联机：继续在原版 Game 里飞 —— 飞控/座舱/HUD/世界/音效全走原版；
+             跳过单人波次、对海任务脚本与僚机指挥，由联机层另行管理。 */
+        } else if (this.theater === 'sea') {
           /* 对海：波次/夜间补给检定全部不参与，交给舰队关卡脚本 */
           if (AC.Sea) AC.Sea.update(dt);
         } else {
           this.updateWave(dt);
           this._updateSupplyGrace(dt);
         }
-        this.updateSquadOrder(dt);
+        if (!this._mpBattle) this.updateSquadOrder(dt);
       }
-      this._updateReinforcements(dt);
+      if (!this._mpBattle) this._updateReinforcements(dt);
 
       /* ---- 玩家 ---- */
       AC.Player.update(dt, AC.World, this.enemies);
       this._guardPlayerState();
       AC.Cockpit.updateInstruments(dt);
+      /* 第 138 轮：原版玩家/座舱每帧更新之后，联机桥接发/收状态（不替换任何原版表现）。 */
+      if (this._mpBattle && this._mpBattle.update) this._mpBattle.update(dt);
 
       /* ---- AI（敌我共用一套更新，只是对手表不同） ---- */
       const ectx = this._ctx;

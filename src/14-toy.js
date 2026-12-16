@@ -636,6 +636,46 @@
     });
   }
 
+  /* ------------------------------------------------ 联机结算：只上报累计击落 + 飞行时长
+     第 131 轮设计的接口，第 136 轮先落为可在下一轮战斗结算里直接调用的内部 API。
+     · 联机的 score 不参与排行榜（不同模式口径不同）；波次不记不报；
+     · 只提交 Board 2（累计击落）和 Board 3（累计时长），走累计递增；
+     · 不能调用 report('end')：那个会顺带提交单局得分/波次；
+     · 遵守「数据不上榜」设置；用当前客户端自己的登录态与 Toy 排行榜；
+     · 每次正常结算调用一次；在提交前清空展示缓存拿最新基线，成功后也置失效。 */
+  function reportMp(st) {
+    if (uploadBlocked()) return Promise.resolve(false);
+    if (!available()) return Promise.resolve(false);
+    st = st || {};
+    var kills = Math.max(0, Math.round(st.kills || 0));
+    var time = Math.max(0, Math.floor(st.time || 0));
+    if (kills <= 0 && time <= 0) return Promise.resolve(false);
+    return reuseAuth().then(function (ok) {
+      if (!ok) return false;
+      /* 拿最新在线基线（刚才 prefetch 的缓存可能已经落后于其它模式的提交） */
+      invalidateRankCache();
+      var jobs = [];
+      if (kills > 0) {
+        jobs.push(fetchMine(BOARD_KILLS).then(function (base) {
+          if (base === null) return false;
+          return submitRaw(BOARD_KILLS, base + kills, false);
+        }));
+      }
+      if (time > 0) {
+        jobs.push(fetchMine(BOARD_TIME).then(function (base) {
+          if (base === null) return false;
+          return submitRaw(BOARD_TIME, base + time, false);
+        }));
+      }
+      return Promise.all(jobs).then(function (rs) {
+        var changed = false;
+        for (var i = 0; i < rs.length; i++) if (rs[i] === true) { changed = true; break; }
+        if (changed) invalidateRankCache();
+        return changed;
+      });
+    });
+  }
+
   /* -------------------------------------------- 云存储（仅「自动横屏」一项） */
   /* 约定：只有「自动横屏」这一个设置在线保存一份，防止本地缓存被清后丢失。
      云存储需要用户已登录（getUserProfile 授权过）；
@@ -886,6 +926,7 @@
     onGameStart: onGameStart,
     gateStart: gateStart,             // 桌面端开局闸门：授权链走完再进战斗
     report: report,
+    reportMp: reportMp,                // 联机结算：只上报累计击落(Board 2)+时长(Board 3)，不报得分/波次
     requestLandscape: requestLandscape,
     requestPortrait: requestPortrait, // 回大厅切回竖屏（自动横屏开启时不切）
     setAutoLandscape: setAutoLandscape,
