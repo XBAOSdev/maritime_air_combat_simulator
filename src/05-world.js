@@ -1963,7 +1963,80 @@
       });
     },
 
+    /* 第 143 轮：联机海岸线陆地单独建模。只复用原版的海面、天空、光照与云；
+       陆地用连续的高度场网格生成（不是把原版岛屿堆在一起），向空气墙外延伸 30km 以上，
+       海岸带沙滩、内陆丘陵、公路、村落、基地与海上舰群均为本函数直接建模。 */
+    _buildCoast(scene) {
+      const group = new THREE.Group();
+      const NX = 256, NT = 80, X0 = -36000, X1 = 36000, DEPTH = 34000;
+      const coastZ = function (x) { return -2300 + 520 * Math.sin(x / 4200) + 220 * Math.sin(x / 1250 + 1.1); };
+      const landH = function (x, t) {
+        if (t <= 0) return 0;
+        const s = Math.pow(t, 0.58);
+        const ridge = 0.58 + 0.20 * Math.sin(x / 2300 + t * 7.1) + 0.14 * Math.sin(x / 930 - t * 13.3) + 0.08 * Math.sin(x / 410 + t * 31);
+        let h = 12 + 600 * s * Math.max(0.2, ridge) + 42 * Math.sin(x / 1700 + t * 21);
+        return Math.max(0, h);
+      };
+      const tAt = function (x, z) { return (coastZ(x) - z) / DEPTH; };
+      const hAt = function (x, z) { const t = tAt(x, z); return (t <= 0 || t > 1) ? 0 : landH(x, t); };
+      const pos = [], col = [], idx = [];
+      for (let j = 0; j <= NT; j++) {
+        const t = j / NT;
+        for (let i = 0; i <= NX; i++) {
+          const x = X0 + (X1 - X0) * i / NX;
+          const z = coastZ(x) - t * DEPTH;
+          const y = landH(x, t);
+          pos.push(x, y, z);
+          let r, g, b;
+          if (t < 0.018) { r = 0.78; g = 0.69; b = 0.50; }
+          else { const v = 0.5 + 0.5 * Math.sin(x / 1700 + t * 19); const hfac = Math.min(1, y / 520); r = 0.16 + 0.17 * v + 0.14 * hfac; g = 0.30 + 0.15 * v - 0.06 * hfac; b = 0.13 + 0.09 * v - 0.04 * hfac; }
+          col.push(r, g, b);
+        }
+      }
+      for (let j = 0; j < NT; j++) for (let i = 0; i < NX; i++) {
+        const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1, d = c + 1;
+        idx.push(a, c, b, b, c, d);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      geo.setIndex(idx); geo.computeVertexNormals();
+      const landMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+      const land = new THREE.Mesh(geo, landMat); land.frustumCulled = false; group.add(land);
+      const addBox = function (gx, gz, w, h, d, color, ry) {
+        const gy = hAt(gx, gz);
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: color }));
+        m.position.set(gx, gy + h / 2 + 2, gz); if (ry) m.rotation.y = ry; group.add(m); return m;
+      };
+      /* 基地：A 阵营出生点附近的跑道、机库与塔台 */
+      addBox(-2300, -6000, 1500, 3, 80, 0x333938, 0.06);
+      addBox(-2300, -6000, 1250, 1, 6, 0xb9b6a6, 0.06);
+      for (let k = 0; k < 4; k++) addBox(-3000 + k * 220, -6350, 110, 32, 70, 0x77817b, 0.06);
+      addBox(-1100, -6350, 42, 72, 42, 0x8b9088, 0);
+      /* 沿海村落：小体量房舍分组分布，不追求近景精细度 */
+      const vr = (function () { let s = 9173; return function () { s = (s * 16807) % 2147483647; return s / 2147483647; }; })();
+      for (let c = 0; c < 16; c++) {
+        const bx = -11000 + c * 1450 + (vr() - 0.5) * 380;
+        const t = 0.045 + vr() * 0.045;
+        const bz = coastZ(bx) - t * DEPTH;
+        for (let k = 0; k < 6; k++) addBox(bx + (vr() - 0.5) * 420, bz + (vr() - 0.5) * 300, 28 + vr() * 30, 14 + vr() * 22, 24 + vr() * 28, (vr() < 0.5 ? 0xb9b2a1 : 0x9ca69a), vr() * 3.14);
+      }
+      /* 海上舰群：B 阵营出生点下方，简化的航母与护航舰只，不参与判定 */
+      const shipMatA = new THREE.MeshLambertMaterial({ color: 0x495a66 }), shipMatB = new THREE.MeshLambertMaterial({ color: 0x7d8588 });
+      const ship = function (sx, sz, len, wid, carrier) {
+        const hull = new THREE.Mesh(new THREE.BoxGeometry(wid, 18, len), shipMatA); hull.position.set(sx, 7, sz); group.add(hull);
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(wid * 1.12, 3, len * 1.02), shipMatB); deck.position.set(sx, 17, sz); group.add(deck);
+        if (carrier) { const isl = new THREE.Mesh(new THREE.BoxGeometry(22, 22, 60), shipMatA); isl.position.set(sx + wid * 0.3, 28, sz - len * 0.12); group.add(isl); }
+        else { const br = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.5, 18, len * 0.25), shipMatA); br.position.set(sx, 25, sz + len * 0.05); group.add(br); }
+      };
+      ship(2200, 5000, 480, 78, true); ship(1050, 5250, 250, 40, false); ship(3350, 5200, 260, 42, false); ship(1500, 4480, 240, 38, false); ship(2950, 4550, 250, 40, false); ship(2250, 5750, 220, 36, false);
+      group.frustumCulled = false; scene.add(group); this._islandGroup = group; this._coastGroup = group; this.islands = [];
+      this.groundHeightAt = function (x, z) { const thisWorld = AC && AC.World; return (thisWorld && thisWorld.theater === 'coast') ? hAt(x, z) : 0; };
+      return;
+    },
+
     _buildIslands(scene) {
+      if (this.theater === 'coast') { this._buildCoast(scene); return; }
       const group = new THREE.Group();
       const tier = this.quality;
       const smooth = tier === 'smooth';

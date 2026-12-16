@@ -386,7 +386,7 @@
      半径 3600m，小于原版近防炮射程 5200m；比原单圈 2200m 大，但两个出生点之间不重叠。
      规则仍是：初始在区内不补给，飞出本阵营补给圈再飞回才补给。 */
   var SUPPLY_RADIUS = 3600;
-  var FACTION_SPAWNS = { A: { x: -2200, y: 1300, z: -3200 }, B: { x: 2200, y: 1000, z: 3000 } };
+  var FACTION_SPAWNS = { A: { x: -2300, y: 1300, z: -6000 }, B: { x: 2200, y: 1000, z: 5000 } };
   function myTeam() { return playerFaction(sec(), B.selfId) === 'B' ? 'B' : 'A'; }
   function updateSupplyZone() {
     var P = AC.Player; if (!P) return;
@@ -413,7 +413,8 @@
   function placeLocalSpawn() {
     var P = AC.Player; if (!P) return;
     var sp = FACTION_SPAWNS[myTeam()];
-    P.pos.set(sp.x, sp.y, sp.z);
+    var gy = (AC.World && AC.World.groundHeightAt) ? AC.World.groundHeightAt(sp.x, sp.z) : 0;
+    P.pos.set(sp.x, Math.max(sp.y, gy + 950), sp.z);
     var yaw = Math.atan2(-(0 - sp.x), -(0 - sp.z));
     P.quat.setFromEuler(new THREE.Euler(0.03, yaw, 0, 'YXZ'));
     P.forward.set(0, 0, -1).applyQuaternion(P.quat);
