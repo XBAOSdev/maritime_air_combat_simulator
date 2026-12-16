@@ -1742,6 +1742,23 @@
         }
       }
 
+      /* 第 141 轮：联机补给区域（以地图中心为圆心，半径 2200m）在原版 HUD 雷达上画绿色虚线环。 */
+      if (AC.MP && AC.MP.Battle && AC.MP.Battle.isActive && AC.MP.Battle.isActive() && player && player.pos) {
+        const _sr = 2200;
+        _v.set(-player.pos.x, 0, -player.pos.z).applyQuaternion(_qi);
+        const _sx = cx + (_v.x / range) * R, _sy = cy + (_v.z / range) * R, _sw = (_sr / range) * R;
+        if (isFinite(_sx) && isFinite(_sy) && isFinite(_sw)) {
+          ctx.save();
+          ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
+          ctx.strokeStyle = 'rgba(126, 226, 152, 0.82)';
+          ctx.lineWidth = 1.3 * S;
+          ctx.setLineDash([3 * S, 3 * S]);
+          ctx.beginPath(); ctx.arc(_sx, _sy, _sw, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+      }
+
       let nearest = null, nearestD = Infinity;
       const plot = (list, isAlly) => {
         for (let i = 0; i < list.length; i++) {

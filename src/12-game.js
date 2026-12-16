@@ -1330,6 +1330,7 @@
         const list = lists[L];
         for (let i = 0; i < list.length; i++) {
           const a = list[i];
+          if (a.mpProxy) continue;   /* 第 141 轮：联机代理的显隐由 Battle 统一管理，避免死亡代理被剔除逻辑重新显示 */
           const dx = a.x - cam.x, dy = a.y - cam.y, dz = a.z - cam.z;
           const vis = (dx * dx + dy * dy + dz * dz) < maxD2;
           if (a.mesh.visible !== vis) a.mesh.visible = vis;

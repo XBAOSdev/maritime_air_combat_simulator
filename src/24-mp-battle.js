@@ -13,7 +13,7 @@
   'use strict';
   var B = {
     active: false, role: '', selfId: 'host', period: 'day',
-    remotes: {}, proxies: {}, sendAcc: 0, seq: 0, hostId: 'host', error: '', menuOpen: false, lats: { host: 0 }, rtt: {}, pingAcc: 0, pingSent: 0, aiSpawned: false, respawning: false, respawnEnd: 0, rev: 0, respawnGrace: 0, remoteRev: {}
+    remotes: {}, proxies: {}, sendAcc: 0, seq: 0, hostId: 'host', error: '', menuOpen: false, lats: { host: 0 }, rtt: {}, pingAcc: 0, pingSent: 0, aiSpawned: false, respawning: false, respawnEnd: 0, rev: 0, respawnGrace: 0, remoteRev: {}, supplyArmed: false, supplyWarned: false, killsBy: { host: 0 }, myKills: 0
   };
   function state() { return B; }
   function sec() { return AC.MP && AC.MP.state ? AC.MP.state() : null; }
@@ -35,14 +35,27 @@
       var def = (AC.CFG.enemyTypes && (AC.CFG.enemyTypes.fighter || AC.CFG.enemyTypes.scout)) || null;
       if (!def || !AC.Aircraft) return null;
       var hostRole = B.role === 'host';
-      var side = 'enemy';
-      if (hostRole) side = (faction === playerFaction(sec(), 'host')) ? 'ally' : 'enemy';
-      else side = (faction === 'A') ? 'ally' : 'enemy';
+      var myTeam = playerFaction(sec(), B.selfId);
+      var side = (faction === myTeam) ? 'ally' : 'enemy';
       var a = new AC.Aircraft(def, { hp: 1, rof: 1, aim: 0.08 }, side);
       a.mpProxy = true; a._mpFaction = faction; a.mpId = id; a._netAlive = true;
       if (AC.Game && AC.Game.scene) AC.Game.scene.add(a.mesh);
-      if (hostRole && AC.Game && AC.Game.state === 'playing' && id.indexOf('npc_') !== 0) {
-        if (side === 'ally') AC.Game.allies.push(a); else AC.Game.enemies.push(a);
+      if (AC.Game && AC.Game.state === 'playing') {
+        if (hostRole) {
+          if (id.indexOf('npc_') !== 0) { if (side === 'ally') AC.Game.allies.push(a); else AC.Game.enemies.push(a); }
+        } else if (side === 'enemy') {
+          /* 第 141 轮：访客本地把敌方代理放进原版 enemies，使访客的机炮/导弹能命中；命中伤害转发房主裁决。 */
+          AC.Game.enemies.push(a);
+        }
+      }
+      if (!hostRole) {
+        a.applyDamage = function (amount, hitX, hitY, hitZ, cause) {
+          var S2 = sec();
+          if (S2 && S2.hostLink && S2.hostLink.fast && S2.hostLink.fast.readyState === 'open') {
+            try { S2.hostLink.fast.send(JSON.stringify({ t: 'mphit', target: id, dmg: amount, cause: cause || 'gun' })); } catch (e) {}
+          }
+          return false;   /* 伤害由房主权威结算，本地代理不从快照以外改血量 */
+        };
       }
       a.mesh.visible = false; B.proxies[id] = a; return a;
     } catch (e) { B.error = 'proxy: ' + e.message; return null; }
@@ -78,6 +91,37 @@
     try { l.fast.send(JSON.stringify(msg)); return true; } catch (e) { return false; }
   }
 
+  /* 第 141 轮：访客上报的命中由房主对其权威对象 applyDamage，并只在致死时给上报者加击落数。 */
+  function handleRemoteHit(shooterId, m) {
+    var dmg = Math.max(0, Number(m.dmg) || 0); if (!(dmg > 0)) return;
+    var targetId = String(m.target || ''), cause = m.cause || 'gun', killed = false;
+    if (targetId === 'host') {
+      if (AC.Player && AC.Player.alive) {
+        var hb = AC.Player.health;
+        try { AC.Player.applyDamage(dmg, AC.Player.pos.x, AC.Player.pos.y, AC.Player.pos.z, cause); } catch (e) {}
+        killed = hb > 0 && (!AC.Player.alive || AC.Player.health <= 0);
+      }
+    } else if (targetId.indexOf('npc_') === 0) {
+      var uid = Number(targetId.slice(4)), G = AC.Game; if (!G) return;
+      var all = (G.enemies || []).concat(G.allies || []);
+      for (var i = 0; i < all.length; i++) {
+        var na = all[i]; if (!na || na.uid !== uid || na.mpProxy) continue;
+        var nb = na.health || 0;
+        try { na.applyDamage(dmg, na.x, na.y, na.z, cause); } catch (e2) {}
+        killed = nb > 0 && (na.health <= 0 || na.alive === false || na.dying);
+        break;
+      }
+    } else {
+      var pa = B.proxies[targetId];
+      if (pa && pa.health > 0 && pa.alive !== false && !pa.dying) {
+        var pb = pa.health;
+        try { pa.applyDamage(dmg, pa.x, pa.y, pa.z, cause); } catch (e3) {}
+        killed = pb > 0 && (pa.health <= 0 || pa.alive === false || pa.dying);
+      }
+    }
+    if (killed) B.killsBy[shooterId] = (B.killsBy[shooterId] || 0) + 1;
+  }
+
   function setupHostHandlers() {
     var S = sec(); if (!S) return;
     for (var pid in S.links) {
@@ -92,6 +136,7 @@
             if (isFinite(rtt)) { B.rtt[id] = B.rtt[id] ? (B.rtt[id] * 0.6 + rtt * 0.4) : rtt; B.lats[id] = Math.round(B.rtt[id]); }
             return;
           }
+          if (m.t === 'mphit') { handleRemoteHit(id, m); return; }
           if (m.t !== 'mpp') return;
           B.recv = (B.recv || 0) + 1;
           B.remotes[id] = parseState(m.st);
@@ -108,6 +153,7 @@
   }
   function hostSendSnapshot() {
     var S = sec(); if (!S) return; B.sent = (B.sent || 0) + 1;
+    if (AC.Game) B.killsBy.host = AC.Game.kills || 0;
     var players = { host: playerState() };
     for (var id in B.remotes) if (Object.prototype.hasOwnProperty.call(B.remotes, id)) {
       var r = B.remotes[id];
@@ -125,7 +171,7 @@
       for (var ei = 0; ei < G.enemies.length; ei++) pushNpc(G.enemies[ei]);
       for (var ai = 0; ai < G.allies.length; ai++) pushNpc(G.allies[ai]);
     }
-    var msg = JSON.stringify({ t: 'mps', players: players, npcs: npcs, hostId: 'host', lats: B.lats });
+    var msg = JSON.stringify({ t: 'mps', players: players, npcs: npcs, hostId: 'host', lats: B.lats, killsBy: B.killsBy });
     for (var pid in S.links) {
       if (!Object.prototype.hasOwnProperty.call(S.links, pid)) continue;
       var l = S.links[pid];
@@ -143,6 +189,7 @@
       }
       if (m.t !== 'mps' || !m.players) return;
       if (m.lats) B.lats = m.lats;
+      if (m.killsBy && m.killsBy[B.selfId] != null) B.myKills = m.killsBy[B.selfId];
       var ownA = m.players[B.selfId];
       if (ownA && AC.Player && Date.now() >= (B.respawnGrace || 0)) {
         var hp = Number(ownA[8]) || 0, aliveNet = !!ownA[9];
@@ -238,7 +285,7 @@
     var endBtn = document.getElementById('mpMenuEnd'); if (endBtn) endBtn.style.display = B.role === 'host' ? '' : 'none';
   }
   function setupMenuState() {
-    B.menuOpen = false; B.lats = { host: 0 }; B.rtt = {}; B.pingAcc = 0; B.pingSent = 0;
+    B.menuOpen = false; B.lats = { host: 0 }; B.rtt = {}; B.pingAcc = 0; B.pingSent = 0; B.supplyArmed = false; B.supplyWarned = false; B.killsBy = { host: 0 }; B.myKills = 0;
     ensureMenu(); var m = document.getElementById('mpMatchMenu'); if (m) m.classList.add('hidden');
     var tp = document.getElementById('tcPause'); if (tp && !tp._mpOld) { tp._mpOld = tp.textContent; tp.textContent = '☰ 菜单'; }
   }
@@ -281,7 +328,7 @@
   }
   function finishMatchLocal(reason) {
     if (!B.active) return;
-    var kills = (AC.Game && AC.Game.kills) || 0;
+    var kills = (B.role === 'guest') ? (B.myKills || 0) : ((AC.Game && AC.Game.kills) || 0);
     var time = Math.round((AC.Game && AC.Game.time) || 0);
     try { if (AC.Toy && AC.Toy.reportMp) AC.Toy.reportMp({ kills: kills, time: time }); } catch (e) {}
     B.active = false; B.menuOpen = false;
@@ -291,7 +338,7 @@
     if (!res) {
       res = document.createElement('section'); res.id = 'mpEndResult'; res.className = 'mp-result';
       var ui = document.getElementById('ui'); if (ui) ui.appendChild(res);
-      res.innerHTML = '<div class="mp-result-card"><h1>战斗结束</h1><div class="mp-result-sub" id="mpEndSub"></div><div class="mp-result-stats"><div class="mp-rrow"><span>本局击落</span><b id="mpEndKills">0 架</b></div><div class="mp-rrow"><span>本局游玩时长</span><b id="mpEndTime">0:00</b></div></div><p class="mp-result-note">联机得分不计入排行榜；累计击落与飞行时长已通过 reportMp 尝试计入累计榜。房主侧也只统计房主本机击落，访客击落统计尚未接入。</p><div class="mp-result-btns"><button class="btn primary" id="mpEndReturn" type="button">返回联机入口</button></div></div>';
+      res.innerHTML = '<div class="mp-result-card"><h1>战斗结束</h1><div class="mp-result-sub" id="mpEndSub"></div><div class="mp-result-stats"><div class="mp-rrow"><span>本局击落</span><b id="mpEndKills">0 架</b></div><div class="mp-rrow"><span>本局游玩时长</span><b id="mpEndTime">0:00</b></div></div><p class="mp-result-note">联机得分不计入排行榜；累计击落与飞行时长已通过 reportMp 尝试计入累计榜。访客命中经房主结算，访客击落由房主计入并随快照下发。</p><div class="mp-result-btns"><button class="btn primary" id="mpEndReturn" type="button">返回联机入口</button></div></div>';
       document.getElementById('mpEndReturn').addEventListener('click', function () { res.classList.add('hidden'); leaveOriginalToRoom(''); });
     }
     res.classList.remove('hidden');
@@ -320,7 +367,7 @@
   }
   function respawnLocal() {
     if (!B.respawning) return;
-    B.respawning = false; B.rev++; B.respawnGrace = Date.now() + 1800;
+    B.respawning = false; B.rev++; B.respawnGrace = Date.now() + 1800; B.supplyArmed = false; B.supplyWarned = false;
     var el = document.getElementById('mpRespawn'); if (el) { el.style.display = 'none'; el.innerHTML = ''; }
     try {
       if (AC.Player && AC.Player.reset) AC.Player.reset();
@@ -330,6 +377,31 @@
   }
   function onLocalDeath() { startRespawn(); }
   function onDeathTimer() { if (!B.respawning) startRespawn(); }
+
+  /* 第 141 轮新增：出生点附近的大补给区（以原版地图中心为圆心，半径 2200m）。
+     规则：初始在区内不补给；飞出补给区后标记 armed，再飞回区内即按原版对海补给同一套方式
+     回满机体、导弹、干扰弹、能量、机炮热量。只在本地原版 Player 上执行，房主/访客各自的本机玩家均生效。 */
+  var SUPPLY_RADIUS = 2200;
+  function updateSupplyZone() {
+    var P = AC.Player; if (!P) return;
+    var dx = P.pos.x, dz = P.pos.z;
+    var inside = (dx * dx + dz * dz) <= SUPPLY_RADIUS * SUPPLY_RADIUS;
+    if (!inside) {
+      B.supplyArmed = true;
+      if (!B.supplyWarned) { B.supplyWarned = true; if (AC.MP && AC.MP.toast) AC.MP.toast('已离开补给区，返回出生点附近即可补给'); }
+      return;
+    }
+    if (!B.supplyArmed) return;
+    B.supplyArmed = false; B.supplyWarned = false;
+    var CFG = AC.CFG;
+    P.health = CFG.player.maxHealth;
+    P.missileCount = CFG.player.missile.count;
+    P.flareCount = CFG.player.flare.max;
+    P.energy = CFG.player.energy.max;
+    P.heat = 0; P.overheated = false;
+    if (AC.Audio && AC.Audio.uiConfirm) AC.Audio.uiConfirm();
+    if (AC.MP && AC.MP.toast) AC.MP.toast('补给完成，机体修复，弹药已满');
+  }
 
   /* 第 139 轮：房主按房间 AI 数量，用原版 spawnEnemy/spawnAlly 生成原版 AI（原版机模 + 原版 AI）。
      站在房主自己的阵营看：同阵营 AI → 原版友军（allies）；对面 AI → 原版敌军（enemies）。
@@ -354,7 +426,7 @@
   function update(dt) {
     if (!B.active) return;
     var S = sec(); if (!S) return;
-    if (B.respawning) updateRespawn();
+    if (B.respawning) updateRespawn(); else updateSupplyZone();
     if (B.role === 'host' && !B.aiSpawned && AC.Game && AC.Game.state === 'playing') spawnAiFromSettings(S);
     // 更新远端代理
     for (var id in B.remotes) if (Object.prototype.hasOwnProperty.call(B.remotes, id)) updateProxy(id, B.remotes[id], playerFaction(S, id));
