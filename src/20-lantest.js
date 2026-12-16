@@ -18,8 +18,9 @@
  *      约 100 字节的游戏状态小包，统计收到数量 / 丢包率
  * 双方各自把测量结果通过 ctrl 的 report 发给对方，两边的判定都达标才显示通过。
  *
- * ⚠ 只用 `iceServers: []`（零第三方服务器）；不调用 getUserMedia；
- *   不会发任何网络请求。候选地址会被浏览器匿名化成 xxxx.local（mDNS）。
+ * ⚠ 第 132 轮起：允许用公共 STUN（只用于问「我的公网映射地址是什么」，不中转数据），
+ *   解决手机 WebView 解析不了 mDNS .local 主机候选的问题；不配置 TURN。
+ *   getUserMedia 只在用户主动点「兼容模式：授权麦克风」时才调用（备用）。
  * ========================================================================== */
 (function (AC) {
   'use strict';
@@ -30,7 +31,16 @@
   var SEQ_N = 80;
   var GAME_HZ = 30;
   var GAME_N = 75;              // 2.5 s
-  var GATHER_MS = 6000;
+  /* 第 132 轮：公共 STUN 候选（手机不解析 .local 的替代路径）。
+     只做地址反射，不中转数据；不收任何费用、不需要自己买服务器。
+     B站自家 STUN 优先，另加两个国内公共 STUN 作备用。 */
+  var STUN_URLS = [
+    'stun:stun.chat.bilibili.com:3478',
+    'stun:stun.qq.com:3478',
+    'stun:stun.miwifi.com:3478'
+  ];
+  /* STUN 需要等公网映射候选回来，手机网络慢一些；最多等 9 秒，通常 1~3 秒就 complete。 */
+  var GATHER_MS = 9000;
 
   var els = null;
   var wired = false;
@@ -57,7 +67,7 @@
       role: null, phase: 'idle', connected: false, connectedAt: 0,
       t0: performance.now(),
       timer: null,
-      candTotal: 0, candMdns: 0, candPlain: 0,
+      candTotal: 0, candMdns: 0, candPlain: 0, candSrflx: 0,
       pendingPing: {},
       localReport: null, peerReport: null, verdictDone: false, testStarted: false,
       seqIn: { got: 0, last: 0, ordered: true },
@@ -69,6 +79,10 @@
     };
     s.bulkAckPromise = new Promise(function (res) { s.bulkAckResolve = res; });
     return s;
+  }
+
+  function candSummary() {
+    return '候选 ' + S.candTotal + ' 个（mDNS ' + S.candMdns + ' / 明文 ' + S.candPlain + ' / 公网srflx ' + S.candSrflx + '）';
   }
 
   /* ------------------------------------------------------------ 小 UI */
@@ -181,15 +195,18 @@
   function makePc(role, gen) {
     var Ctor = rtcCtor();
     if (!Ctor) throw new Error('RTCPeerConnection 不可用');
-    var pc = new Ctor({ iceServers: [], iceCandidatePoolSize: 0 });
+    /* 第 132 轮：用公共 STUN；不配 TURN，游戏数据仍然点对点直连。 */
+    var pc = new Ctor({ iceServers: [{ urls: STUN_URLS.slice() }], iceCandidatePoolSize: 0 });
     S.pc = pc;
     pc.onicecandidate = function (e) {
       if (gen !== S.gen) return;
-      if (!e.candidate) { pushLog('ICE 候选收集完毕（共 ' + S.candTotal + ' 个，mDNS ' + S.candMdns + ' 个，明文 ' + S.candPlain + ' 个）'); return; }
+      if (!e.candidate) { pushLog('ICE 候选收集完毕：' + candSummary()); return; }
       S.candTotal++;
+      var ctype = e.candidate.type || 'host';
       if (/\.local/.test(e.candidate.candidate)) S.candMdns++;
-      else if ((e.candidate.type || 'host') === 'host') S.candPlain++;
-      pushLog('候选 +1  ' + (e.candidate.type || 'host') + (/\s(udp|tcp)\s/i.test(e.candidate.candidate) ? (' ' + RegExp.$1.toUpperCase()) : ''));
+      else if (ctype === 'host') S.candPlain++;
+      else if (ctype === 'srflx' || ctype === 'prflx') S.candSrflx++;
+      pushLog('候选 +1  ' + ctype + (/\s(udp|tcp)\s/i.test(e.candidate.candidate) ? (' ' + RegExp.$1.toUpperCase()) : ''));
     };
     pc.onconnectionstatechange = function () {
       if (gen !== S.gen) return;
@@ -272,7 +289,7 @@
             ' ↔ ' + (rc.candidateType || '?') + '/' + (rc.protocol || '?');
           if (pair.currentRoundTripTime != null) txt += '   RTT ' + Math.round(pair.currentRoundTripTime * 1000) + ' ms';
         }
-        els.linkInfo.textContent = (txt ? txt + '   ' : '') + '本地候选 ' + S.candTotal + ' 个（mDNS ' + S.candMdns + '）';
+        els.linkInfo.textContent = (txt ? txt + '   ' : '') + candSummary();
       }).catch(function () {});
     } catch (e) {}
   }
@@ -614,7 +631,7 @@
     S.phase = 'host-making';
     syncButtons();
     setStatus('正在生成邀请码（收集候选）…', 's-busy');
-    pushLog('主机：创建 RTCPeerConnection（iceServers: []）');
+    pushLog('主机：创建 RTCPeerConnection（STUN×' + STUN_URLS.length + '，无 TURN）');
     var pc;
     try { pc = makePc('host', gen); } catch (e) { fail(gen, '创建 RTCPeerConnection 失败：' + e.message); return; }
     var ctrl, fast;
@@ -630,7 +647,7 @@
       await pc.setLocalDescription(offer);
     } catch (e3) { fail(gen, '生成邀请码失败：' + e3.message); return; }
     if (gen !== S.gen) return;
-    setStatus('正在收集局域网候选（最多 6 秒）…', 's-busy');
+    setStatus('正在收集连接候选（STUN 最多 ' + Math.round(GATHER_MS / 1000) + ' 秒）…', 's-busy');
     await gatherDone(pc, GATHER_MS);
     if (gen !== S.gen) return;
     S.phase = 'host-offer';
@@ -640,11 +657,11 @@
     els.code2.placeholder = '把访客发回的应答码粘贴到这里，再点「连接」';
     els.code1.placeholder = '';
     if (S.candTotal === 0) {
-      setStatus('邀请码已生成，但没有收集到本地候选（WebView 可能禁用了 WebRTC / mDNS）。可重置后点「兼容模式：授权麦克风」再试。', 's-bad');
+      setStatus('邀请码已生成，但没有收集到任何候选（WebView 可能禁用了 WebRTC / STUN）。可重置后点「兼容模式：授权麦克风」再试。', 's-bad');
     } else {
       setStatus('邀请码已生成：发给访客，再把访客的应答码粘进来点「连接」', '');
     }
-    pushLog('邀请码已生成（' + els.code1.value.length + ' 字节），候选 ' + S.candTotal + ' 个 / mDNS ' + S.candMdns + ' 个');
+    pushLog('邀请码已生成（' + els.code1.value.length + ' 字节），' + candSummary());
     syncButtons();
   }
 
@@ -766,7 +783,7 @@
       } catch (e3) { fail(gen, '生成应答码失败：' + e3.message); return; }
       if (gen !== S.gen) return;
       S.phase = 'guest-answer';
-      setStatus('正在收集局域网候选（最多 6 秒）…', 's-busy');
+      setStatus('正在收集连接候选（STUN 最多 ' + Math.round(GATHER_MS / 1000) + ' 秒）…', 's-busy');
       await gatherDone(S.pc, GATHER_MS);
       if (gen !== S.gen) return;
       els.code1.value = S.pc.localDescription.sdp;
@@ -774,7 +791,7 @@
       els.code2Title.textContent = '2 邀请码（已使用）';
       els.code2.disabled = true;
       setStatus('应答码已生成：发回主机；等待主机粘贴并点「连接」', 's-busy');
-      pushLog('应答码已生成（' + els.code1.value.length + ' 字节）');
+      pushLog('应答码已生成（' + els.code1.value.length + ' 字节），' + candSummary());
       syncButtons();
       armTimeout(gen, 30000);
       return;
@@ -785,7 +802,7 @@
     if (S.timer) clearTimeout(S.timer);
     S.timer = setTimeout(function () {
       if (gen === S.gen && !S.connected) {
-        fail(gen, '连接超时。确认两台设备在同一个 Wi-Fi（不是访客网络），路由器未开 AP 隔离；手机端可以先点「兼容模式：授权麦克风」再重试。');
+        fail(gen, '连接超时。确认两台设备在同一个 Wi-Fi（不是访客网络），路由器未开 AP 隔离并支持 NAT 回环；手机端可以先点「兼容模式：授权麦克风」再重试。');
       }
     }, ms);
   }
@@ -856,7 +873,7 @@
     pushLog('工程测试就绪：不连接任何第三方服务器');
     pushLog('环境: WebRTC=' + (hasRTC() ? '有' : '无') + ' / DataChannel=' +
       (hasRTC() && typeof rtcCtor().prototype.createDataChannel === 'function' ? '有' : '无') +
-      ' / Toy=' + (window.toy ? '有' : '无') + ' / mic=' + (compatAvailable() ? '有' : '无'));
+      ' / Toy=' + (window.toy ? '有' : '无') + ' / mic=' + (compatAvailable() ? '有' : '无') + ' / STUN=' + STUN_URLS.length);
     pushLog('UA: ' + String(navigator.userAgent || '').slice(0, 140));
     syncButtons();
   }

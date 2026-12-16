@@ -89,7 +89,7 @@
 
         <!-- 版本号与日期：语义化版本 vMAJOR.MINOR.PATCH_YYYY-MM-DD，钉在面板左上角。
              改版必须同步这里（规则见项目 MEMORY.md「版本号」一节）。 -->
-        <span class="lb-ver lb-ver-corner" id="lbVer">v3.8.5_2026-12-16</span>
+        <span class="lb-ver lb-ver-corner" id="lbVer">v3.8.6_2026-12-16</span>
 
         <!-- ---------------- 顶部正中：品牌 / 主标题 / 副标题 ---------------- -->
         <header class="lb-head">
@@ -236,7 +236,7 @@
                     <button class="lt-side-btn" id="ltApplyBtn" type="button" disabled>连接</button>
                   </div>
                 </div>
-                <p class="lt-note">不经过任何服务器：配对码只在你和对方之间通过聊天 / 隔空投送传递。候选地址会用浏览器的 mDNS 隐藏，显示成 xxxx.local 是正常的。连不上时先确认两台设备在同一个 Wi-Fi、路由器未开 AP 隔离（访客网络 / 校园网常会拦），iOS 还需要在系统设置里允许 B站 访问「本地网络」。<br>手机端如果卡在等待或超时：先点「重置」→「兼容模式：授权麦克风」→ 再重新点创建 / 加入连接。部分手机 WebView 只有在拿到媒体权限后，才会把真实内网 IP 作为 WebRTC 候选（否则只有无法解析的 .local 名字）。测试期间只保留权限，不录音、不上传。</p>
+                <p class="lt-note">配对码只在你和对方之间通过聊天 / 隔空投送传递，不经过我们的服务器。已内置公共 STUN（B站 / QQ / 小米），只用来获取一个公网映射地址，让手机不再依赖解析 .local 内网名字；游戏数据仍然点对点直连，不走服务器。两台设备需在同一个 Wi-Fi、路由器未开 AP 隔离并支持 NAT 回环（部分校园网 / 访客网络会拦）；iOS 还需要在系统设置里允许 B站 访问「本地网络」。<br>如果仍卡在等待或超时：先点「重置」→「兼容模式：授权麦克风」→ 再重新点创建 / 加入连接（部分手机 WebView 授权后会额外给出真实内网 IP 候选，这是备用方案）。测试期间只保留权限，不录音、不上传。</p>
               </section>
 
               <section class="lt-output">
