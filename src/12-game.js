@@ -475,6 +475,7 @@
 
     /* 下达指令。kind: 'focus' | 'cover' | 'free' | 'break' */
     setSquadOrder(kind, target) {
+      if (this._mpBattle) return;   /* 第 141 轮：联机模式禁用指挥，保留单人逻辑原样 */
       const o = this.squadOrder || (this.squadOrder = { kind: 'free', target: null, t: 0, ttl: 0 });
       const prev = o.kind;
       const SQ = CFG.squad;

@@ -221,6 +221,7 @@
 
   function leaveOriginalToRoom(msg) {
     var was = B.active; B.active = false; B.menuOpen = false; clearProxies();
+    document.body.classList.remove('mp-battle-on');
     var menu = document.getElementById('mpMatchMenu'); if (menu) menu.classList.add('hidden');
     var tp = document.getElementById('tcPause'); if (tp && tp._mpOld) { tp.textContent = tp._mpOld; tp._mpOld = null; }
     if (AC.Game) { AC.Game._mpBattle = null; try { if (AC.Game.quitToMenu) AC.Game.quitToMenu(); } catch (e) {} }
@@ -294,6 +295,7 @@
     if (B.active) return false;
     var S = sec(); if (!S) return false;
     if (AC.MP.canStartBattle && !AC.MP.canStartBattle()) return false;
+    document.body.classList.add('mp-battle-on');
     B.active = true; B.role = 'host'; B.selfId = 'host'; B.hostId = 'host'; B.period = (S.room.settings.period === 'night') ? 'night' : 'day'; B.remotes = {}; B.sendAcc = 0; B.error = ''; setupMenuState();
     try { S.matchActive = true; } catch (e0) {}
     var room = document.getElementById('mpRoom'); if (room) room.classList.add('hidden');
@@ -311,6 +313,7 @@
   function startGuest(msg) {
     if (B.active) return false;
     var S = sec(); if (!S) return false;
+    document.body.classList.add('mp-battle-on');
     B.active = true; B.role = 'guest'; B.selfId = S.selfId || ''; B.hostId = 'host'; B.period = (msg && msg.period === 'night') ? 'night' : 'day'; B.remotes = {}; B.sendAcc = 0; B.error = ''; setupMenuState();
     try { S.matchActive = true; } catch (e0) {}
     var room = document.getElementById('mpRoom'); if (room) room.classList.add('hidden');

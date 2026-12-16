@@ -2872,3 +2872,6 @@ h3 {
 #mpRespawn .mp-rs-title { font-size: clamp(16px, 2.4vw, 26px); letter-spacing: .12em; color: #ffcf99; font-weight: 600; }
 #mpRespawn .mp-rs-num { font-family: Consolas, "Courier New", monospace; font-size: clamp(64px, 16vh, 140px); line-height: 1.1; font-weight: 800; color: #fff1c9; text-shadow: 0 4px 22px rgba(0,0,0,.7); }
 #mpRespawn .mp-rs-sub { font-size: 12px; letter-spacing: .12em; color: rgba(220,232,222,.8); }
+
+/* 第 141 轮：联机模式隐藏指挥按钮与相关键位提示；不删代码，只隐藏/禁用 */
+body.mp-battle-on #tcOrder, body.mp-battle-on #orderBar, body.mp-battle-on #kbHints .kb-order, body.mp-battle-on .order-help { display: none !important; }

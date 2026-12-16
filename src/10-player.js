@@ -448,7 +448,7 @@
            ⚠ 用 Digit1~4（物理键位），不用 KeyCode 数字 —— 后者在小键盘
            和小语种键盘上不一定是同一个键。e.repeat 必须挡，否则按住会
            每秒重下一遍指令（每次都重置 TTL）。 */
-        if (!e.repeat && code.indexOf('Digit') === 0 && AC.Game && AC.Game.setSquadOrder) {
+        if (!e.repeat && code.indexOf('Digit') === 0 && AC.Game && AC.Game.setSquadOrder && !(AC.MP && AC.MP.Battle && AC.MP.Battle.isActive && AC.MP.Battle.isActive())) {   /* 第 141 轮：联机模式禁用僚机指令 1-4 */
           const n = code.slice(5);
           if (n === '1') AC.Game.setSquadOrder('focus');
           else if (n === '2') AC.Game.setSquadOrder('cover');

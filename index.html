@@ -89,7 +89,7 @@
 
         <!-- 版本号与日期：语义化版本 vMAJOR.MINOR.PATCH_YYYY-MM-DD，钉在面板左上角。
              改版必须同步这里（规则见项目 MEMORY.md「版本号」一节）。 -->
-        <span class="lb-ver lb-ver-corner" id="lbVer">v3.8.27_2026-12-16</span>
+        <span class="lb-ver lb-ver-corner" id="lbVer">v3.8.28_2026-12-16</span>
 
         <!-- ---------------- 顶部正中：品牌 / 主标题 / 副标题 ---------------- -->
         <header class="lb-head">
@@ -516,7 +516,7 @@
           <h3>系统</h3>
           <dl class="keys">
             <dt>R</dt><dd>雷达量程 三档循环 触屏为长按「雷达」</dd>
-            <dt>1 ~ 4</dt><dd>僚机指令 集火 / 掩护 / 自由 / 撤离</dd>
+            <dt class="order-help">1 ~ 4</dt><dd class="order-help">僚机指令 集火 / 掩护 / 自由 / 撤离</dd>
             <dt>I</dt><dd>反转鼠标俯仰方向</dd>
             <dt>M</dt><dd>静音开关</dd>
             <dt>Esc</dt><dd>暂停（暂停界面可调整设置）</dd>
@@ -831,10 +831,10 @@
     <div class="kb-row"><span class="kb-key">Esc</span>暂停</div>
     <!-- 指挥键单独成组、放在最下方：它们是"一次性指令"，
          和上面的持续操作（飞行 / 武器）不是一类，混排容易误触 -->
-    <div class="kb-row kb-sep"><span class="kb-key">1</span>集火</div>
-    <div class="kb-row"><span class="kb-key">2</span>掩护</div>
-    <div class="kb-row"><span class="kb-key">3</span>自由</div>
-    <div class="kb-row"><span class="kb-key">4</span>撤离</div>
+    <div class="kb-row kb-sep kb-order"><span class="kb-key">1</span>集火</div>
+    <div class="kb-row kb-order"><span class="kb-key">2</span>掩护</div>
+    <div class="kb-row kb-order"><span class="kb-key">3</span>自由</div>
+    <div class="kb-row kb-order"><span class="kb-key">4</span>撤离</div>
   </div>
 
   <!-- ========================= 横屏提示（移动端竖屏） =========================
@@ -876,7 +876,7 @@
 <script src="src/19-display.js"></script>
     <script src="src/20-lantest.js"></script>
     <script src="src/21-mp-room.js?v=3.8.24"></script>
-    <script src="src/24-mp-battle.js?v=3.8.27"></script>
+    <script src="src/24-mp-battle.js?v=3.8.28"></script>
 
 <script>
 (function () {

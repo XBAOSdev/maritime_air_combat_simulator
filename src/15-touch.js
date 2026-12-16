@@ -649,6 +649,7 @@
       };
       this._closeOrderBar = closeBar;
       tap('tcOrder', function () {
+        if (AC.MP && AC.MP.Battle && AC.MP.Battle.isActive && AC.MP.Battle.isActive()) return;   /* 第 141 轮：联机禁用指挥 */
         if (!orderBar) return;
         orderBar.classList.remove('hidden');
         if (tcOrder) tcOrder.classList.add('hidden');
@@ -660,6 +661,7 @@
             btn.addEventListener('pointerdown', function (ev) {
               ev.preventDefault();
               ev.stopPropagation();
+              if (AC.MP && AC.MP.Battle && AC.MP.Battle.isActive && AC.MP.Battle.isActive()) return;   /* 联机禁用指挥条 */
               var kind = btn.getAttribute('data-order');
               if (kind === 'close') { closeBar(); return; }
               /* "自由"不是取消，是一条正式指令（僚机恢复自主接战） */
