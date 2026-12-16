@@ -178,7 +178,8 @@
   var _safe = { top: 0, right: 0, bottom: 0, left: 0 };
 
   /* 榜单缓存：拉一次后本地复用，只有「提交成功置脏」或「用户点刷新」才重拉 */
-  var _cache = { list: null, board: 0, at: 0, mine: {}, mineAt: 0, dirty: false };
+  /* 第 131 轮：展示缓存改为 榜位|周期 双维度，预取一次后只读内存。 */
+  var _cache = { ranks: {}, mines: {}, pendingRanks: {}, pendingMines: {}, epoch: 0, prefetchPromise: null };
 
   function available() { return !isLocal() && !!sdk() && _probe === 'ok'; }
   function present() { return !isLocal() && !!sdk(); }
@@ -436,6 +437,29 @@
     );
   }
 
+  /* ------------------------------------------------- 玩家输入内容安全检测（2026-12-16） */
+  /* Toy 平台 2026-12-16 公告：作品内出现自由输入框，需要接入 toy.checkInputSafety；
+     接入后可自动豁免「用户内容输入」权限审核。全部 Toy 直接可用，无需申请权限点。
+     · 只返回 passed + status：status 为 ok / rejected / unavailable；
+       unavailable 表示检测没跑成，**不等于通过**，调用方不能放行。
+     · 只校验登录态，不触发用户数据确认弹窗。
+     · 有频率限制：只在玩家提交内容时调用（同一次提交多个输入框合成一次），
+       不要每次 input 调用；限流错误是 type=http_error & code=307044。
+     · text 非空且 ≤16384 UTF-8 字节；scene 仅 [A-Za-z0-9_.:-]、≤64 字节。
+     本地 file:// 没有 SDK：返回 {passed:false,status:'unsupported'} 让调用方决定（本作只在
+     Toy 环境强制拦截；本地开发走自己的测试）。 */
+  function checkInputSafety(text, scene) {
+    var s = sdk();
+    if (!s || !has('checkInputSafety')) {
+      return Promise.resolve({ passed: false, status: 'unsupported' });
+    }
+    var req = { text: String(text == null ? '' : text), scene: scene || 'input' };
+    var p;
+    try { p = s.checkInputSafety(req); }
+    catch (e) { return Promise.reject(e); }
+    return raceTimeout(p, TMO, 'reject');
+  }
+
   /* ------------------------------------------------------- 提交闸门 */
   function getBest(b) { return _bestSent[b] || 0; }
 
@@ -464,7 +488,6 @@
     return raceTimeout(sdk().submitScore({ board: b, score: Math.round(value) }), TMO, 'reject').then(
       function (r) {
         _busy--;
-        _cache.dirty = true;
         if (r && typeof r.score === 'number' && r.score > getBest(b)) {
           _bestSent[b] = r.score;                              // 服务端回填真实基线
         }
@@ -602,7 +625,14 @@
       /* 击落榜 / 时长榜：在线基线 + 本局增量（永久累加） */
       jobs.push(submitCumulative(BOARD_KILLS, Math.max(0, st.kills || 0)));
       jobs.push(submitCumulative(BOARD_TIME, Math.max(0, Math.floor(st.time || 0))));
-      return Promise.all(jobs).then(function () { return true; });
+      return Promise.all(jobs).then(function (results) {
+        /* 第 131 轮：这一局 / 这次暂停真的向 B站 写入成功（至少有一项 true）→
+           展示缓存作废。下次打开排行榜 / 切到别的榜位时按需重读一次并记住。 */
+        var changed = false;
+        for (var i = 0; i < results.length; i++) { if (results[i] === true) { changed = true; break; } }
+        if (changed) invalidateRankCache();
+        return true;
+      });
     });
   }
 
@@ -650,35 +680,181 @@
   }
 
   /* ------------------------------------------------------- 榜单面板 */
-  function loadRank(b, force) {
-    if (!available() || !has('getRankList')) return Promise.resolve(null);
-    if (!force && _cache.list && _cache.board === b && !_cache.dirty) {
-      return Promise.resolve(_cache.list);
-    }
-    return raceTimeout(sdk().getRankList({ board: b, period: PERIOD, limit: LIMIT }), TMO, 'reject').then(
-      function (list) {
-        _cache.list = list || [];
-        _cache.board = b;
-        _cache.at = Date.now();
-        _cache.dirty = false;
-        return _cache.list;
-      },
-      function () { return null; }
-    );
+  /* 【第 131 轮·额度】展示用榜单缓存改为「榜位|周期」全量缓存：
+       · 页面加载后 prefetchRanks() 在后台把 4 榜位 × 4 周期读一次（有登录态时
+         连同「我的排名」一起），相邻请求留一点间隔，避免同时发出一大把；
+       · 点榜位 / 周期只读这里的 _cache.ranks / mines，不再调用 SDK；
+       · 只有结算上报真正成功（report 的 jobs 有任意一项返回 true）才 invalidate，
+         下次打开 / 切换按需重读；手动「刷新榜单」用 force=true 只重读当前这一格。
+     数据最多 32 个 key、每格最多 50 条，纯内存，不做 localStorage / 云存储。 */
+  var PERIODS = ['all', 'week', 'month', 'day'];
+  function rankKey(b, p) { return String(b) + '|' + String(p || PERIOD); }
+  function hasOwn(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+
+  function invalidateRankCache() {
+    _cache.epoch++;
+    _cache.ranks = {};
+    _cache.mines = {};
+    _cache.pendingRanks = {};
+    _cache.pendingMines = {};
+    _cache.prefetchPromise = null;
   }
 
-  /* 结算页「我的排名」：4 个榜并行查一次（带缓存） */
+  /* 把 getMyRank 结果回填到提交基线（只对默认 all 周期做；其他周期只是展示）。 */
+  function applyMineBaseline(b, mine) {
+    if (mine && mine.ranked) {
+      var v = Math.max(0, Math.round(mine.score || 0));
+      _base[b] = v;
+      if (v > getBest(b)) _bestSent[b] = v;
+      return v;
+    }
+    if (_base[b] === undefined) _base[b] = 0;
+    return _base[b];
+  }
+
+  /* 展示缓存读取：getRankList。失败返回 null（不写缓存，下次可按需重试）。 */
+  function fetchRankNet(b, p) {
+    if (!available() || !has('getRankList')) return Promise.resolve(null);
+    var key = rankKey(b, p);
+    if (hasOwn(_cache.pendingRanks, key)) return _cache.pendingRanks[key];
+    var ep = _cache.epoch;
+    var pr = raceTimeout(sdk().getRankList({ board: b, period: p, limit: LIMIT }), TMO, 'reject').then(
+      function (list) {
+        var out = list || [];
+        if (ep === _cache.epoch) {
+          delete _cache.pendingRanks[key];
+          _cache.ranks[key] = out;
+        }
+        return out;
+      },
+      function () {
+        if (ep === _cache.epoch) delete _cache.pendingRanks[key];
+        return null;
+      }
+    );
+    _cache.pendingRanks[key] = pr;
+    return pr;
+  }
+
+  function loadRank(b, force, period) {
+    var p = period || PERIOD;
+    if (!available() || !has('getRankList')) return Promise.resolve(null);
+    var key = rankKey(b, p);
+    if (!force && hasOwn(_cache.ranks, key)) return Promise.resolve(_cache.ranks[key]);
+    if (force && !hasOwn(_cache.pendingRanks, key)) delete _cache.ranks[key];
+    return fetchRankNet(b, p);
+  }
+
+  function fetchMineNet(b, p) {
+    if (!available() || !has('getMyRank')) return Promise.resolve(null);
+    var key = rankKey(b, p);
+    if (hasOwn(_cache.pendingMines, key)) return _cache.pendingMines[key];
+    var ep = _cache.epoch;
+    var pr = raceTimeout(sdk().getMyRank({ board: b, period: p }), TMO, 'reject').then(
+      function (mine) {
+        var m = mine || { ranked: false, rank: 0, score: 0 };
+        if (ep === _cache.epoch) {
+          delete _cache.pendingMines[key];
+          _cache.mines[key] = m;
+          /* 回填基线：累计榜的 base 与全部榜的 bestSent 都以在线成绩为准 */
+          if (p === PERIOD) applyMineBaseline(b, m);
+        }
+        return m;
+      },
+      function () {
+        if (ep === _cache.epoch) delete _cache.pendingMines[key];
+        return null;
+      }
+    );
+    _cache.pendingMines[key] = pr;
+    return pr;
+  }
+
+  /* 旧的内部调用（提交基线 / 结算页）：仍返回「在线分数」这个数值。
+     第 131 轮起它先看展示缓存 —— 页面加载时已预取过，就不再多打 getMyRank。 */
+  function fetchMine(b) {
+    var p = PERIOD;
+    if (!available() || !has('getMyRank')) return Promise.resolve(null);
+    var key = rankKey(b, p);
+    if (hasOwn(_cache.mines, key)) return Promise.resolve(applyMineBaseline(b, _cache.mines[key]));
+    return fetchMineNet(b, p).then(function (m) {
+      return m ? applyMineBaseline(b, m) : null;
+    });
+  }
+
+  /* 单榜「我的排名」：读缓存；force=true 时重读当前这一格。 */
+  function loadMine(b, force, period) {
+    var p = period || PERIOD;
+    if (!available()) return Promise.resolve(null);
+    var key = rankKey(b, p);
+    if (!force && hasOwn(_cache.mines, key)) return Promise.resolve(_cache.mines[key]);
+    if (force && !hasOwn(_cache.pendingMines, key)) delete _cache.mines[key];
+    return fetchMineNet(b, p).then(function (m) {
+      return m || _cache.mines[key] || null;
+    });
+  }
+
+  /* 结算页「我的排名」：4 个榜。结算这一下要用最新数据（游戏刚提交完），
+     显式 force=true 重读当前 4 个默认周期榜；之后缓存会被 report 的失效清掉。 */
   function loadMineAll() {
     if (!available()) return Promise.resolve(null);
     return Promise.all([
-      fetchMine(BOARD_SCORE), fetchMine(BOARD_KILLS),
-      fetchMine(BOARD_TIME), fetchMine(BOARD_WAVE)
-    ]).then(function () {
-      return {
-        score: _cache.mine[BOARD_SCORE], kills: _cache.mine[BOARD_KILLS],
-        time: _cache.mine[BOARD_TIME], wave: _cache.mine[BOARD_WAVE]
-      };
+      loadMine(BOARD_SCORE, true, PERIOD), loadMine(BOARD_KILLS, true, PERIOD),
+      loadMine(BOARD_TIME, true, PERIOD), loadMine(BOARD_WAVE, true, PERIOD)
+    ]).then(function (arr) {
+      return { score: arr[0], kills: arr[1], time: arr[2], wave: arr[3] };
     });
+  }
+
+  function delay(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  /* 后台预取：lists 按「总榜 → 周 → 月 → 日」、每个周期内 4 个榜位顺序读；
+     每读完一个隔 90ms 再发下一个，避免同一瞬间一大把请求触发 307044。
+     全部列表读完后再静默复用登录态，读 16 个「我的排名」（同样间隔 110ms）。
+     任何一格失败就不写缓存，用户点开时 loadRank / loadMine 会按需重试一次。 */
+  function prefetchRanks() {
+    if (!present()) return Promise.resolve(false);
+    if (_cache.prefetchPromise) return _cache.prefetchPromise;
+    var p = init().then(function () {
+      if (!available()) return false;
+      var order = [BOARD_SCORE, BOARD_KILLS, BOARD_TIME, BOARD_WAVE];
+      var tasks = [];
+      for (var i = 0; i < PERIODS.length; i++) {
+        for (var j = 0; j < order.length; j++) tasks.push([order[j], PERIODS[i]]);
+      }
+      var idx = 0;
+      function nextRank() {
+        if (idx >= tasks.length) return Promise.resolve(true);
+        var t = tasks[idx++];
+        return loadRank(t[0], false, t[1]).then(function () {
+          if (idx >= tasks.length) return true;
+          return delay(90).then(nextRank);
+        });
+      }
+      return nextRank().then(function () {
+        if (!available()) return false;
+        return reuseAuth().then(function (ok) {
+          if (!ok) return false;
+          var mi = 0;
+          function nextMine() {
+            if (mi >= tasks.length) return true;
+            var t = tasks[mi++];
+            return loadMine(t[0], false, t[1]).then(function () {
+              if (mi >= tasks.length) return true;
+              return delay(110).then(nextMine);
+            });
+          }
+          return nextMine();
+        });
+      });
+    });
+    _cache.prefetchPromise = p;
+    p.then(function () {
+      if (_cache.prefetchPromise === p) _cache.prefetchPromise = null;
+    }, function () {
+      if (_cache.prefetchPromise === p) _cache.prefetchPromise = null;
+    });
+    return p;
   }
 
   function myRankLine(mine, fmt) {
@@ -718,11 +894,15 @@
     cloudLoadAutoLandscape: cloudLoadAutoLandscape,
     requestAuth: requestAuth,          // 暂停面板补授权入口（用户手势）
     reuseAuth: reuseAuth,              // 榜单页静默探测：平台已有授权则复用，绝不弹窗
+    checkInputSafety: checkInputSafety, // 玩家输入文本安全检测（2026-12-16 接入）
 
     /* 榜单面板 */
     loadRank: loadRank,
     loadMine: loadMine,
     loadMineAll: loadMineAll,
+    prefetchRanks: prefetchRanks,        // 第 131 轮：页面加载时预取全部榜位 × 周期
+    invalidateRankCache: invalidateRankCache, // 测试 / 手动清理用（结算成功会自动调）
+    periods: PERIODS.slice(),
     myRankLine: myRankLine,
     boards: {
       score: BOARD_SCORE, kills: BOARD_KILLS,

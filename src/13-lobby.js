@@ -128,6 +128,10 @@
       /* 立刻把设置应用到引擎，避免"设置面板显示的值"与"实际生效的值"不一致 */
       this.applySettings();
       this.refresh();
+      /* 第 131 轮：页面加载后就在后台把排行榜缓存读一次（4 榜位 × 4 周期 + 我的排名）。
+         之后点榜位 / 周期切换只读内存缓存，不再碰 SDK；只有结算上报成功或手动
+         「刷新榜单」才会重新拉。prefetchRanks 内部等 Toy.init()，本地环境直接返回。 */
+      if (AC.Toy && AC.Toy.prefetchRanks) AC.Toy.prefetchRanks();
       return this;
     },
 
@@ -613,6 +617,9 @@
     openSheet(name) {
       const layer = $('sheetLayer');
       if (!layer) return;
+      /* 第 131 轮：大厅里的功能弹窗全部改成独立整页（带安全区）；
+         只有暂停中打开的设置 / 开发面板仍然是原来的居中弹窗。 */
+      layer.classList.toggle('sheet-page', !!(AC.Game && AC.Game.state === 'menu'));
       const sheets = layer.querySelectorAll('.sheet');
       for (let i = 0; i < sheets.length; i++) {
         sheets[i].classList.toggle('open', sheets[i].getAttribute('data-sheet') === name);
@@ -632,6 +639,7 @@
       const layer = $('sheetLayer');
       if (!layer) return;
       layer.classList.add('hidden');
+      layer.classList.remove('sheet-page');
       const sheets = layer.querySelectorAll('.sheet');
       for (let i = 0; i < sheets.length; i++) sheets[i].classList.remove('open');
     },
@@ -660,6 +668,23 @@
           self._renderRanks(false);
         });
       }
+      /* 第 131 轮：榜单周期（总榜 / 周榜 / 月榜 / 日榜）。切换只改缓存视图，不碰网络；
+         loadRank / loadMine 以 board|period 为 key 读预取缓存。 */
+      const periods = document.querySelectorAll('.rank-periods .rp');
+      for (let i = 0; i < periods.length; i++) {
+        periods[i].addEventListener('click', function (e) {
+          e.preventDefault();
+          if (AC.Audio) AC.Audio.uiClick();
+          const p = this.getAttribute('data-period') || 'all';
+          if (self._rankPeriod === p) return;
+          self._rankPeriod = p;
+          const all = document.querySelectorAll('.rank-periods .rp');
+          for (let k = 0; k < all.length; k++) {
+            all[k].classList.toggle('on', all[k].getAttribute('data-period') === p);
+          }
+          self._renderRanks(false);
+        });
+      }
       const refresh = $('btnRankRefresh');
       if (refresh) {
         refresh.addEventListener('click', function (e) {
@@ -673,10 +698,15 @@
     openRanks() {
       if (AC.Toy) this._rankBoard = AC.Toy.boards.score;
       if (!this._rankBoard) this._rankBoard = 1;
+      this._rankPeriod = 'all';                       /* 每次打开默认总榜 */
       const all = document.querySelectorAll('.rank-tabs .rt');
       for (let k = 0; k < all.length; k++) {
         all[k].classList.toggle('on',
           Number(all[k].getAttribute('data-board')) === this._rankBoard);
+      }
+      const allP = document.querySelectorAll('.rank-periods .rp');
+      for (let k = 0; k < allP.length; k++) {
+        allP[k].classList.toggle('on', allP[k].getAttribute('data-period') === 'all');
       }
       this._renderRanks(false);
     },
@@ -716,6 +746,9 @@
       const envEl = $('rankEnv');
       if (!listEl) return;
       const board = this._rankBoard || 1;
+      const period = this._rankPeriod || 'all';
+      const lobby = this;
+      const reqToken = this._rankReq = (this._rankReq || 0) + 1;
 
       if (envEl) this._renderRankEnv();
 
@@ -758,7 +791,8 @@
       wait.textContent = '正在读取排行榜…';
       listEl.appendChild(wait);
 
-      AC.Toy.loadRank(board, force).then(function (list) {
+      AC.Toy.loadRank(board, force, period).then(function (list) {
+        if (reqToken !== lobby._rankReq) return;      /* 快速切换：旧响应不许覆盖新榜 */
         if (!list) {
           listEl.textContent = '';
           const p = document.createElement('p');
@@ -808,7 +842,8 @@
 
       if (mineEl) {
         mineEl.textContent = '我的排名：读取中…';
-        AC.Toy.loadMine(board).then(function (mine) {
+        AC.Toy.loadMine(board, force, period).then(function (mine) {
+          if (reqToken !== lobby._rankReq) return;
           if (!mine) { mineEl.textContent = '我的排名：读取失败'; return; }
           mineEl.textContent = '我的排名：' +
             AC.Toy.myRankLine(mine, function (v) {
