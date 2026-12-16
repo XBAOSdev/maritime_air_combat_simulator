@@ -362,6 +362,7 @@
     },
 
     onPlayerDestroyed() {
+      if (this._mpBattle && this._mpBattle.onLocalDeath) this._mpBattle.onLocalDeath();
       if (this.theater === 'sea') {
         this.toast('机体被击落', '正在从后方重新进场', 1800, 'warn');
       }
@@ -1129,6 +1130,7 @@
 
       for (let i = this.enemies.length - 1; i >= 0; i--) {
         const e = this.enemies[i];
+        if (e.mpProxy) continue;   /* 第 139 轮：远程玩家代理由联机层喂位置，不跑本地 AI */
         e.update(dt, ectx);
         if (e.removeMe) {
           e.dispose(this.scene);
@@ -1137,6 +1139,7 @@
       }
       for (let i = this.allies.length - 1; i >= 0; i--) {
         const a = this.allies[i];
+        if (a.mpProxy) continue;   /* 第 139 轮：远程玩家代理不跑本地 AI */
         a.update(dt, ectx);
         if (a.removeMe) {
           a.dispose(this.scene);
@@ -1277,6 +1280,7 @@
 
       /* ---- 死亡过渡 ---- */
       if (this.state === 'dying' && AC.Player.deathTimer <= 0) {
+        if (this._mpBattle && this._mpBattle.onDeathTimer) { this._mpBattle.onDeathTimer(); return; }
         /* 对海：**不结算**，从后方补给点重新进场（按要求"被击落自动复活"）。
            这里必须挡住 setState('dead')，否则会弹出结算窗口。
            【第 49 轮】但如果我方航母**已经沉了**（noRTB），就没有地方复活 ——

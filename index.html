@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>XBAOS海上空战模拟</title>
-<link rel="stylesheet" href="styles.css?v=3.8.12">
+<link rel="stylesheet" href="styles.css?v=3.8.20">
 <!-- B站 Toy JS SDK：只在 B站 /toy/<slug>/ 页面里由平台真正可用。
      【第 52 轮】改成**按环境条件注入**：
        本地（file:// / localhost / 127.0.0.1 / ?local=1 / localStorage.ac3d_local=1）
@@ -89,7 +89,7 @@
 
         <!-- 版本号与日期：语义化版本 vMAJOR.MINOR.PATCH_YYYY-MM-DD，钉在面板左上角。
              改版必须同步这里（规则见项目 MEMORY.md「版本号」一节）。 -->
-        <span class="lb-ver lb-ver-corner" id="lbVer">v3.8.19_2026-12-16</span>
+        <span class="lb-ver lb-ver-corner" id="lbVer">v3.8.24_2026-12-16</span>
 
         <!-- ---------------- 顶部正中：品牌 / 主标题 / 副标题 ---------------- -->
         <header class="lb-head">
@@ -275,7 +275,7 @@
     </section>
 
     <!-- ============================================================
-         正式联机房间（第 135 轮 · 第一版：房间 / 邀请 / 设置同步）
+         正式联机房间（第 135 轮，第一版：房间 / 邀请 / 设置同步）
          逻辑在 src/21-mp-room.js（AC.MP）。只做横屏；竖屏仍由 rotateOverlay 挡住。
          ============================================================ -->
     <section id="mpRoom" class="mpr hidden" aria-label="联机房间">
@@ -317,10 +317,10 @@
             <div class="mpr-mapwrap">
               <h3 class="mpr-h">地图</h3>
               <div class="mpr-mapcard on" aria-current="true">
-                <img src="assets/img/mp-coast.jpg" alt="海岸线地图预览" draggable="false">
+                <img src="assets/img/mode-air.jpg" alt="经典群岛地图预览" draggable="false">
                 <div class="mpr-mapmeta">
-                  <strong>海岸线</strong>
-                  <span>陆基基地 vs 海上舰群 · 当前唯一联机地图</span>
+                  <strong>经典群岛</strong>
+                  <span>联机暂时使用原版地图，海岸线制作中</span>
                 </div>
               </div>
               <div class="mpr-period" role="group" aria-label="联机时段">
@@ -875,8 +875,8 @@
 <script src="src/18-sea.js"></script>
 <script src="src/19-display.js"></script>
     <script src="src/20-lantest.js"></script>
-    <script src="src/21-mp-room.js?v=3.8.19"></script>
-    <script src="src/24-mp-battle.js?v=3.8.19"></script>
+    <script src="src/21-mp-room.js?v=3.8.24"></script>
+    <script src="src/24-mp-battle.js?v=3.8.24"></script>
 
 <script>
 (function () {

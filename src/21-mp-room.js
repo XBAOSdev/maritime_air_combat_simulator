@@ -467,6 +467,8 @@
       closeConn(p);
       if (AC.MP && (AC.MP.Battle && AC.MP.Battle.isActive && AC.MP.Battle.isActive())) AC.MP.Battle.leaveToRoom('房主已解散房间');
       else leaveRoom('房主已解散房间');
+    } else if (msg.t === 'mp-end') {
+      if (AC.MP && AC.MP.Battle && AC.MP.Battle.onEndMessage) AC.MP.Battle.onEndMessage();
     } else if (msg.t === 'mp-start') {
       if (AC.MP && AC.MP.Battle && AC.MP.Battle.startGuest) AC.MP.Battle.startGuest(msg);
     } else if (msg.t === 'start') {

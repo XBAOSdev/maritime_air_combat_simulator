@@ -2866,3 +2866,9 @@ h3 {
   .mp-menucard h2 { font-size: 16px; }
   .mp-result-card h1 { font-size: 22px; }
 }
+
+/* 第 139 轮：原版联机对局 5 秒复活倒计时遮罩 */
+#mpRespawn { position: absolute; inset: 0; z-index: 335; display: none; align-items: center; justify-content: center; pointer-events: none; background: rgba(2, 6, 9, 0.75); text-align: center; }
+#mpRespawn .mp-rs-title { font-size: clamp(16px, 2.4vw, 26px); letter-spacing: .12em; color: #ffcf99; font-weight: 600; }
+#mpRespawn .mp-rs-num { font-family: Consolas, "Courier New", monospace; font-size: clamp(64px, 16vh, 140px); line-height: 1.1; font-weight: 800; color: #fff1c9; text-shadow: 0 4px 22px rgba(0,0,0,.7); }
+#mpRespawn .mp-rs-sub { font-size: 12px; letter-spacing: .12em; color: rgba(220,232,222,.8); }

@@ -1903,6 +1903,37 @@
         }
       }
 
+      /* 第 141 轮：联机时在原版 HUD 雷达上叠加其他玩家，显示昵称短名与阵营色，不另画 HUD。 */
+      if (AC.MP && AC.MP.Battle && AC.MP.Battle.isActive && AC.MP.Battle.isActive()) {
+        var _bs = AC.MP.Battle.state();
+        var _ms = AC.MP.state && AC.MP.state();
+        var _rm = (typeof _bs.remotes !== 'undefined') ? _bs.remotes : {};
+        if (_ms && _ms.room && _ms.room.players) {
+          ctx.save();
+          ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
+          for (var _pi = 0; _pi < _ms.room.players.length; _pi++) {
+            var _pp = _ms.room.players[_pi];
+            if (!_pp || _pp.id === (_ms.selfId || '')) continue;
+            var _re = _rm[_pp.id];
+            if (!_re || !_re.alive) continue;
+            var _dx = _re.x - player.pos.x, _dz = _re.z - player.pos.z;
+            if (_dx * _dx + _dz * _dz > range * range * 4) continue;
+            _v.set(_dx, 0, _dz).applyQuaternion(_qi);
+            var _rx = cx + (_v.x / range) * R, _ry = cy + (_v.z / range) * R;
+            var _col = _pp.faction === 'B' ? '#ff9a8a' : '#7fe6ff';
+            ctx.save();
+            ctx.beginPath(); ctx.arc(_rx, _ry, 2.6 * S, 0, Math.PI * 2);
+            ctx.fillStyle = _col; ctx.fill();
+            var _nm = Array.from(String(_pp.name || '玩家'));
+            if (_nm.length > 5) _nm = _nm.slice(0, 5).join('') + '…';
+            ctx.font = Math.round(8.5 * S) + 'px ' + FF; ctx.textAlign = 'left'; ctx.fillStyle = _col;
+            ctx.fillText(_nm.join(''), _rx + 4 * S, _ry + 3 * S);
+            ctx.restore();
+          }
+          ctx.restore();
+        }
+      }
+
       ctx.restore();
 
       /* 存快照：矩形就是上面闸门算出来的那一块（设备像素）。
