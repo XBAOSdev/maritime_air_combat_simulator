@@ -401,25 +401,28 @@
     if (!AC.Projectiles || !AC.Projectiles.bullets || !AC.Projectiles.bullets[0] || !THREE) return null;
     var src = AC.Projectiles.bullets[0].mesh, grp = new THREE.Group(); B._ghostBulletMeshes = [];
     if (!B._ghostBulletMats) B._ghostBulletMats = [AC.Projectiles.matPlayer, AC.Projectiles.matAlly, AC.Projectiles.matEnemy];
-    for (var i = 0; i < 420; i++) { var m = new THREE.Mesh(src.geometry, B._ghostBulletMats[0]); m.visible = false; m.frustumCulled = false; grp.add(m); B._ghostBulletMeshes.push(m); }
+    for (var i = 0; i < 420; i++) { var m = new THREE.Mesh(src.geometry, B._ghostBulletMats[0]); m.visible = false; m.frustumCulled = false; m.renderOrder = 20; grp.add(m); B._ghostBulletMeshes.push(m); }
     grp.frustumCulled = false; AC.Game.scene.add(grp); B._ghostBullets = grp; return grp;
   }
   function ensureGhostMissilePool() {
     if (B._ghostMissiles) return B._ghostMissiles;
     if (!AC.Projectiles || !AC.Projectiles.missiles || !AC.Projectiles.missiles[0] || !THREE) return null;
     var src = AC.Projectiles.missiles[0].mesh, grp = new THREE.Group(); B._ghostMissileMeshes = [];
-    for (var i = 0; i < 14; i++) { var m = src.clone(true); m.visible = false; m.frustumCulled = false; grp.add(m); B._ghostMissileMeshes.push(m); }
+    for (var i = 0; i < 14; i++) { var m = src.clone(true); m.visible = false; m.frustumCulled = false; m.renderOrder = 19; grp.add(m); B._ghostMissileMeshes.push(m); }
     grp.frustumCulled = false; AC.Game.scene.add(grp); B._ghostMissiles = grp; return grp;
   }
   function applyHostWeaponVisuals(bullets, missiles) {
     if (!THREE || !AC.Game || !AC.Game.scene) return;
     var bgrp = ensureGhostBulletPool(); var bms = B._ghostBulletMeshes || [];
+    var _camPos = (AC.Game && AC.Game.camera && AC.Game.camera.position) ? AC.Game.camera.position : null;
     if (bgrp) {
       var mats = B._ghostBulletMats || [];
       for (var i = 0; i < bms.length; i++) {
         var m = bms[i]; if (i >= bullets.length) { m.visible = false; continue; }
         var x = bullets[i], vx = x[3], vy = x[4], vz = x[5], l = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1;
-        m.material = mats[x[6] || 0] || mats[0]; m.visible = true; m.position.set(x[0], x[1], x[2]);
+        m.material = mats[x[6] || 0] || mats[0]; m.position.set(x[0], x[1], x[2]);
+        var _bdx = _camPos ? x[0] - _camPos.x : 99, _bdy = _camPos ? x[1] - _camPos.y : 99, _bdz = _camPos ? x[2] - _camPos.z : 99;
+        m.visible = (!_camPos || (_bdx * _bdx + _bdy * _bdy + _bdz * _bdz) >= 64);   /* 第 167 轮：摄影机 8m 内的同步曳光不渲染，杜绝透进第一视角座舱 */
         m.lookAt(x[0] + vx / l, x[1] + vy / l, x[2] + vz / l); m.scale.set(1, 1, x[7] === 1 ? 30 : 24);
       }
     }
@@ -428,7 +431,9 @@
       for (var j = 0; j < mms.length; j++) {
         var mm = mms[j]; if (j >= missiles.length) { mm.visible = false; continue; }
         var q = missiles[j], dx = q[3], dy = q[4], dz = q[5], dl = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
-        mm.visible = true; mm.position.set(q[0], q[1], q[2]); mm.lookAt(q[0] + dx / dl, q[1] + dy / dl, q[2] + dz / dl);
+        mm.position.set(q[0], q[1], q[2]); mm.lookAt(q[0] + dx / dl, q[1] + dy / dl, q[2] + dz / dl);
+        var _mdx = _camPos ? q[0] - _camPos.x : 99, _mdy = _camPos ? q[1] - _camPos.y : 99, _mdz = _camPos ? q[2] - _camPos.z : 99;
+        mm.visible = (!_camPos || (_mdx * _mdx + _mdy * _mdy + _mdz * _mdz) >= 144);
         mm.traverse(function (ch) { if (ch.isMesh) ch.visible = true; });
         try { if (AC.Effects && AC.Effects.missileTrail) AC.Effects.missileTrail({ x: q[0], y: q[1], z: q[2] }, q[3], q[4], q[5], false); } catch (e) {}
       }
@@ -441,13 +446,15 @@
     while (items.length < Math.min(180, list.length)) {
       var mat = (list[items.length][3] === 1 && AC.Projectiles.matFlareRed) ? AC.Projectiles.matFlareRed : (AC.Projectiles.matFlareBlue || AC.Projectiles.matFlareRed);
       if (!mat) break;
-      var sp = new THREE.Sprite(mat); sp.visible = false; grp.add(sp); items.push(sp);
+      var sp = new THREE.Sprite(mat); sp.visible = false; sp.renderOrder = 21; grp.add(sp); items.push(sp);
     }
     for (var i = 0; i < items.length; i++) {
       var sp = items[i]; if (i >= list.length) { sp.visible = false; continue; }
       var f = list[i]; var mat2 = (f[3] === 1 && AC.Projectiles.matFlareRed) ? AC.Projectiles.matFlareRed : (AC.Projectiles.matFlareBlue || AC.Projectiles.matFlareRed);
       if (mat2) sp.material = mat2;
-      sp.visible = true; sp.position.set(f[0], f[1], f[2]); var sc = f[4] || 8; sp.scale.set(sc, sc, 1);
+      sp.position.set(f[0], f[1], f[2]); var sc = f[4] || 8; sp.scale.set(sc, sc, 1);
+      var _gcam = (AC.Game && AC.Game.camera && AC.Game.camera.position), _gdx = _gcam ? f[0] - _gcam.x : 99, _gdy = _gcam ? f[1] - _gcam.y : 99, _gdz = _gcam ? f[2] - _gcam.z : 99;
+      sp.visible = (!_gcam || (_gdx * _gdx + _gdy * _gdy + _gdz * _gdz) >= 64);
     }
   }
   function collectLocalWeapons() {
@@ -528,6 +535,8 @@
   }
   function hideScoreboard() { B.scoreboard = false; var el = document.getElementById('mpScoreboard'); if (el) el.classList.add('hidden'); }
 
+  function confirmAction(text) { if (AC.MP && AC.MP.confirm) return AC.MP.confirm(text); return Promise.resolve(false); }
+
   /* ---------------------------------------------------- 联机菜单（不暂停）/ 延迟 */
   function ensureMenu() {
     if (!document.getElementById('mpMatchMenu')) {
@@ -549,12 +558,10 @@
       });
       document.getElementById('mpMenuEnd').addEventListener('click', function () {
         if (B.role !== 'host' || !B.active) return;
-        if (typeof window.confirm === 'function' && !window.confirm('确定结束本局？所有玩家将进入结算。')) return;
-        toggleMenu(false); hostEndMatch();
+        confirmAction('确定结束本局？所有玩家将进入结算。').then(function (ok) { if (!ok || !B.active || B.role !== 'host') return; toggleMenu(false, true); hostEndMatch(); });
       });
       document.getElementById('mpMenuLeave').addEventListener('click', function () {
-        if (typeof window.confirm === 'function' && !window.confirm('确定离开房间？对局会直接结束。')) return;
-        leaveOriginalToRoom('');
+        confirmAction('确定离开房间？对局会直接结束。').then(function (ok) { if (ok && B.active) leaveOriginalToRoom(''); });
       });
     }
   }
@@ -641,14 +648,22 @@
     '阵亡后可从部署页面重新选择出生点。',
     '按 Tab 可查看全员战况。'
   ];
-  function deployMapPoint(wz, wx, w, h) { return [((wz - DEPLOY_MAP.zMin) / (DEPLOY_MAP.zMax - DEPLOY_MAP.zMin)) * w, ((wx - DEPLOY_MAP.xMin) / (DEPLOY_MAP.xMax - DEPLOY_MAP.xMin)) * h]; }
+  function deployMapPoint(wz, wx, w, h) {
+    if (DEPLOY_MAP.orientation === 'north-up') { var ext = DEPLOY_MAP.imageExtent || 15025; return [((wx + ext) / (2 * ext)) * w, ((wz + ext) / (2 * ext)) * h]; }
+    return [((wz - DEPLOY_MAP.zMin) / (DEPLOY_MAP.zMax - DEPLOY_MAP.zMin)) * w, ((wx - DEPLOY_MAP.xMin) / (DEPLOY_MAP.xMax - DEPLOY_MAP.xMin)) * h];
+  }
+  function setLoadingBackground(mapId) {
+    var md = AC.MapRegistry && AC.MapRegistry.get(mapId || B.mapId || 'coast');
+    var url = (md && md.deployMap && md.deployMap.loadingImage) || 'assets/img/mp-coast-deploy.jpg';
+    var bg = document.querySelector('#mpLoading .mp-loading-bg'); if (bg) bg.style.backgroundImage = 'url("' + url + '")';
+  }
   function ensureDeployUI() {
     var ui = document.getElementById('ui') || document.body;
     if (!document.getElementById('mpLoading')) {
       var l = document.createElement('section'); l.id = 'mpLoading'; l.className = 'mp-loading hidden';
       l.innerHTML = '<div class="mp-loading-bg"></div><div class="mp-loading-timer" id="mpLoadTimer"></div><div class="mp-loading-inner"><div class="mp-loading-tip" id="mpLoadTip"></div><div class="mp-loading-bar"><i id="mpLoadFill"></i></div><div class="mp-loading-pct" id="mpLoadPct">0%</div></div>';
       ui.appendChild(l);
-      var bg = l.querySelector('.mp-loading-bg'); if (bg) bg.style.backgroundImage = 'url("assets/img/mp-coast-deploy.jpg")';
+      var bg = l.querySelector('.mp-loading-bg'); var _lm = (AC.MapRegistry && AC.MapRegistry.get(B.mapId || 'coast')) || null; var _li = (_lm && _lm.deployMap && _lm.deployMap.loadingImage) || 'assets/img/mp-coast-deploy.jpg'; if (bg) bg.style.backgroundImage = 'url("' + _li + '")';
     }
     if (!document.getElementById('mpDeploy')) {
       var d = document.createElement('section'); d.id = 'mpDeploy'; d.className = 'mp-deploy hidden';
@@ -664,8 +679,9 @@
   function positionDeployButtons() {
     var sp = FACTION_SPAWNS; var d = document.getElementById('mpDeploy'); if (!d) return;
     var a = d.querySelector('[data-spawn="A"]'), b = d.querySelector('[data-spawn="B"]');
-    if (a) { a.style.left = (((sp.A.z - DEPLOY_MAP.zMin) / (DEPLOY_MAP.zMax - DEPLOY_MAP.zMin)) * 100) + '%'; a.style.top = (((sp.A.x - DEPLOY_MAP.xMin) / (DEPLOY_MAP.xMax - DEPLOY_MAP.xMin)) * 100) + '%'; }
-    if (b) { b.style.left = (((sp.B.z - DEPLOY_MAP.zMin) / (DEPLOY_MAP.zMax - DEPLOY_MAP.zMin)) * 100) + '%'; b.style.top = (((sp.B.x - DEPLOY_MAP.xMin) / (DEPLOY_MAP.xMax - DEPLOY_MAP.xMin)) * 100) + '%'; }
+    var pa = deployMapPoint(sp.A.z, sp.A.x, 100, 100), pb = deployMapPoint(sp.B.z, sp.B.x, 100, 100);
+    if (a) { a.style.left = pa[0] + '%'; a.style.top = pa[1] + '%'; }
+    if (b) { b.style.left = pb[0] + '%'; b.style.top = pb[1] + '%'; }
   }
   function releasePointerControl() { try { if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock(); } catch (e) {} }
   function setLocalUndeployed() {
@@ -677,8 +693,8 @@
     document.body.classList.remove('mp-deploy-on');
   }
   function beginLoading() {
-    ensureDeployUI();
-    B.phase = 'loading'; B.deploying = false; B.deploySelected = null; B.loadingStart = Date.now(); releasePointerControl(); B._deploySignal = false; B._deployAnnounced = false; B._deploySignals = {}; B._loadingPct = -1; B._deployTick = 0;
+    ensureDeployUI(); setLoadingBackground(B.mapId || 'coast');
+    B.phase = 'loading'; B.deploying = false; B.deploySelected = null; B.loadingStart = Date.now(); releasePointerControl(); B._deploySignal = !!B._pendingDeploy; B._pendingDeploy = false; B._deployAnnounced = false; B._deploySignals = {}; B._loadingPct = -1; B._deployTick = 0;
     setLocalUndeployed();
     var tip = DEPLOY_TIPS[Math.floor(Math.random() * DEPLOY_TIPS.length)] || DEPLOY_TIPS[0];
     var tipEl = document.getElementById('mpLoadTip'); if (tipEl) tipEl.textContent = tip;
@@ -700,6 +716,7 @@
   }
   function onDeploySignal() {
     B._deploySignal = true;
+    if (!B.active || B.phase !== 'loading') B._pendingDeploy = true;
     if (B.phase === 'loading' && Date.now() - B.loadingStart >= 3000) enterDeploy();
   }
   function enterDeploy() {
@@ -768,8 +785,18 @@
     var dpr = Math.min(2, window.devicePixelRatio || 1); var cw = Math.round(w * dpr), ch = Math.round(h * dpr);
     if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
     var g = cv.getContext('2d'); if (!g) return; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-    var sx = w / (DEPLOY_MAP.zMax - DEPLOY_MAP.zMin), sy = h / (DEPLOY_MAP.xMax - DEPLOY_MAP.xMin), TAU = Math.PI * 2;
+    var _dBay = DEPLOY_MAP.orientation === 'north-up', _dExt = DEPLOY_MAP.imageExtent || 15025;
+    var sx = _dBay ? w / (2 * _dExt) : w / (DEPLOY_MAP.zMax - DEPLOY_MAP.zMin), sy = _dBay ? h / (2 * _dExt) : h / (DEPLOY_MAP.xMax - DEPLOY_MAP.xMin), TAU = Math.PI * 2;
     var S = sec(); var mt = myTeam(), other = mt === 'A' ? 'B' : 'A';
+    /* 第 167 轮：若地图注册表提供俯视渲染图（Blender 海湾地图），直接用作底图；旧海岸线继续程序化绘制。 */
+    var _md = (AC.MapRegistry && AC.MapRegistry.get(B.mapId || 'coast')) || null, _dm = _md && _md.deployMap;
+    var _topUrl = (_dm && _dm.layout === 'image' && _dm.topImage) || '', _topReady = false;
+    if (_topUrl) {
+      if (!B._deployTopImg || B._deployTopImg._src !== _topUrl) { var _im = new Image(); _im._src = _topUrl; _im.onload = function () { B._deployTick = 0; }; _im.src = _topUrl; B._deployTopImg = _im; }
+      if (B._deployTopImg.complete && B._deployTopImg.naturalWidth > 0) { try { g.drawImage(B._deployTopImg, 0, 0, w, h); _topReady = true; } catch (e) {} }
+      if (!_topReady) { g.fillStyle = '#07161f'; g.fillRect(0, 0, w, h); }
+    }
+    if (!_topReady) {
     /* 海面 */
     var sea = g.createLinearGradient(0, 0, w, 0); sea.addColorStop(0, '#0b2433'); sea.addColorStop(1, '#07161f'); g.fillStyle = sea; g.fillRect(0, 0, w, h);
     /* 陆地：世界坐标 z 越小越靠陆地，z 越大越靠海；地图 x=世界 z，y=世界 x，因此 A 陆地在左，B 舰群在右。 */
@@ -780,8 +807,9 @@
     g.lineWidth = 1; g.strokeStyle = 'rgba(160,200,205,0.10)';
     for (var gz = -10000; gz <= 10000; gz += 2000) { var gp = deployMapPoint(gz, 0, w, h); g.beginPath(); g.moveTo(gp[0], 0); g.lineTo(gp[0], h); g.stroke(); }
     for (var gx = -7000; gx <= 7000; gx += 2000) { var gq = deployMapPoint(0, gx, w, h); g.beginPath(); g.moveTo(0, gq[1]); g.lineTo(w, gq[1]); g.stroke(); }
+    }
     /* 空气墙：橙色虚线圆，随地图缩放为椭圆 */
-    var ori = deployMapPoint(0, 0, w, h); var wall = 8200;
+    var ori = deployMapPoint(0, 0, w, h); var wall = (AC.CFG && AC.CFG.world && AC.CFG.world.softBoundary) || (_md && _md.world && _md.world.softBoundary) || 8200;
     g.save(); g.strokeStyle = 'rgba(255,184,82,.9)'; g.lineWidth = 2; g.setLineDash([8, 7]); g.beginPath(); g.ellipse(ori[0], ori[1], wall * sx, wall * sy, 0, 0, TAU); g.stroke(); g.restore();
     /* 补给圈：A/B 各一个，虚线椭圆 */
     var teams = ['A', 'B'];
@@ -817,10 +845,10 @@
     for (var kc = 0; kc < ciwsList.length; kc++) { var cc = deployMapPoint(ciwsList[kc].z, ciwsList[kc].x, w, h); g.save(); g.translate(cc[0], cc[1]); g.rotate(Math.PI / 4); g.fillStyle = 'rgba(10,22,22,.9)'; g.strokeStyle = '#f0c56e'; g.lineWidth = 2; g.fillRect(-5, -5, 10, 10); g.strokeRect(-5, -5, 10, 10); g.restore(); g.fillStyle = '#f0c56e'; g.beginPath(); g.arc(cc[0], cc[1], 2, 0, TAU); g.fill(); }
     /* 导弹：小菱形/箭头，沿航向 */
     /* 导弹：独立的细长弹体加尾翼剪影，与飞机三角形区分。 */
-    for (var km = 0; km < missiles.length; km++) { var mmk = missiles[km], mp = deployMapPoint(mmk.z, mmk.x, w, h), ma = Math.atan2(mmk.dx, mmk.dz); g.save(); g.translate(mp[0], mp[1]); g.rotate(ma); g.fillStyle = mmk.team === mt ? '#a9edff' : '#ff9c92'; g.strokeStyle = 'rgba(5,12,16,.95)'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(12, 0); g.quadraticCurveTo(8, -3, 3, -3); g.lineTo(-8, -3); g.lineTo(-8, 3); g.lineTo(3, 3); g.quadraticCurveTo(8, 3, 12, 0); g.closePath(); g.fill(); g.stroke(); g.beginPath(); g.moveTo(-5, -3); g.lineTo(-12, -7); g.lineTo(-8, -3); g.closePath(); g.fill(); g.stroke(); g.beginPath(); g.moveTo(-5, 3); g.lineTo(-12, 7); g.lineTo(-8, 3); g.closePath(); g.fill(); g.stroke(); g.fillStyle = 'rgba(5,12,16,.85)'; g.beginPath(); g.arc(3, 0, 1.4, 0, Math.PI * 2); g.fill(); g.restore(); }
+    for (var km = 0; km < missiles.length; km++) { var mmk = missiles[km], mp = deployMapPoint(mmk.z, mmk.x, w, h), ma = (DEPLOY_MAP.orientation === 'north-up') ? Math.atan2(mmk.dz, mmk.dx) : Math.atan2(mmk.dx, mmk.dz); g.save(); g.translate(mp[0], mp[1]); g.rotate(ma); g.fillStyle = mmk.team === mt ? '#a9edff' : '#ff9c92'; g.strokeStyle = 'rgba(5,12,16,.95)'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(12, 0); g.quadraticCurveTo(8, -3, 3, -3); g.lineTo(-8, -3); g.lineTo(-8, 3); g.lineTo(3, 3); g.quadraticCurveTo(8, 3, 12, 0); g.closePath(); g.fill(); g.stroke(); g.beginPath(); g.moveTo(-5, -3); g.lineTo(-12, -7); g.lineTo(-8, -3); g.closePath(); g.fill(); g.stroke(); g.beginPath(); g.moveTo(-5, 3); g.lineTo(-12, 7); g.lineTo(-8, 3); g.closePath(); g.fill(); g.stroke(); g.fillStyle = 'rgba(5,12,16,.85)'; g.beginPath(); g.arc(3, 0, 1.4, 0, Math.PI * 2); g.fill(); g.restore(); }
     /* 飞机：小三角形，颜色按敌我，真实玩家附头像圆片 */
     for (var ku = 0; ku < units.length; ku++) {
-      var u = units[ku], up = deployMapPoint(u.z, u.x, w, h), ang = Math.atan2(u.fx, u.fz), teamCol = u.team === mt ? '#7fd2ff' : '#ff7d73';
+      var u = units[ku], up = deployMapPoint(u.z, u.x, w, h), ang = (DEPLOY_MAP.orientation === 'north-up') ? Math.atan2(u.fz, u.fx) : Math.atan2(u.fx, u.fz), teamCol = u.team === mt ? '#7fd2ff' : '#ff7d73';
       g.save(); g.translate(up[0], up[1]); g.rotate(ang); g.fillStyle = teamCol; g.strokeStyle = 'rgba(5,12,16,.92)'; g.lineWidth = 2; g.beginPath(); g.moveTo(11, 0); g.lineTo(-7, -6); g.lineTo(-3, 0); g.lineTo(-7, 6); g.closePath(); g.fill(); g.stroke(); g.restore();
       if (u.player) {
         var avx = up[0], avy = up[1] - 19, avr = 11; var im = deployAvatar(u.avatar);
@@ -830,36 +858,73 @@
       }
     }
   }
+  function showMapPreloading(mapId) {
+    ensureDeployUI(); setLoadingBackground(mapId); var l = document.getElementById('mpLoading'), d = document.getElementById('mpDeploy');
+    if (l) l.classList.remove('hidden'); if (d) { d.classList.add('hidden'); d.classList.remove('mp-deploy-leaving'); }
+    var tip = document.getElementById('mpLoadTip'); if (tip) tip.textContent = '正在加载地图资源…';
+    var fill = document.getElementById('mpLoadFill'); if (fill) fill.style.width = '12%';
+    var pct = document.getElementById('mpLoadPct'); if (pct) pct.textContent = '加载中';
+    var tt = document.getElementById('mpLoadTimer'); var md = AC.MapRegistry && AC.MapRegistry.get(mapId); if (tt) tt.textContent = (md && md.name) || '地图加载';
+    document.body.classList.add('mp-deploy-on');
+  }
+  function startAfterMapPreload(mapId, isGuest, msg) {
+    if (B._preloadingMap !== mapId) return;
+    B._preloadingMap = '';
+    if (!isGuest) {
+      var S = sec();
+      if (!AC.MapAssets.ready(mapId)) {
+        hideDeployScreens(); if (S && S.room && S.room.settings) S.room.settings.map = 'coast';
+        if (AC.MP && AC.MP.toast) AC.MP.toast('地图加载失败，已回退海岸线');
+        startHost(); return;
+      }
+      startHost(); return;
+    }
+    if (!AC.MapAssets.ready(mapId)) { hideDeployScreens(); if (AC.MP && AC.MP.toast) AC.MP.toast('地图加载失败，已断开对局'); if (AC.MP && AC.MP.leaveRoom) AC.MP.leaveRoom('地图加载失败'); return; }
+    startGuest(msg); return;
+  }
+  function beginMapPreload(mapId, isGuest, msg) {
+    if (B._preloadingMap === mapId) return;
+    B._preloadingMap = mapId; showMapPreloading(mapId);
+    AC.MapAssets.preload(mapId).then(function () { startAfterMapPreload(mapId, isGuest, msg); }, function () { startAfterMapPreload(mapId, isGuest, msg); });
+  }
   function startHost() {
     if (B.active) return false;
     var S = sec(); if (!S) return false;
     if (AC.MP.canStartBattle && !AC.MP.canStartBattle()) return false;
+    var _preMap = (AC.MapRegistry && AC.MapRegistry.resolveRoomMap && AC.MapRegistry.resolveRoomMap((S.room.settings && S.room.settings.map) || 'coast')) || 'coast';
+    var _preDef = AC.MapRegistry && AC.MapRegistry.get(_preMap);
+    if (_preDef && _preDef.assets && AC.MapAssets && !AC.MapAssets.ready(_preMap)) { beginMapPreload(_preMap, false, null); return true; }
     document.body.classList.add('mp-battle-on');
     B.active = true; B.role = 'host'; B.selfId = 'host'; B.hostId = 'host'; B.period = (S.room.settings.period === 'night') ? 'night' : 'day'; B.remotes = {}; B.sendAcc = 0; B.error = ''; setupMenuState();
     try { S.matchActive = true; } catch (e0) {}
+    var _mapId = applyMapDef((S.room.settings && S.room.settings.map) || 'coast');
     var room = document.getElementById('mpRoom'); if (room) room.classList.add('hidden');
     AC.Game._mpBattle = B;
     setupHostHandlers();
     try {
-      AC.Game.startGame(B.period === 'night' ? 'night' : 'day', 'coast');
+      AC.Game.startGame(B.period === 'night' ? 'night' : 'day', _mapId);
     } catch (e) {
       B.error = 'startGame: ' + e.message; B.active = false; AC.Game._mpBattle = null; if (room) room.classList.remove('hidden'); return false;
     }
     beginLoading();
     /* 通知房间里所有访客一起进入原版游戏。 */
-    for (var pid in S.links) if (Object.prototype.hasOwnProperty.call(S.links, pid)) AC.MP._sendToPeer(pid, { t: 'mp-start', period: B.period });
+    for (var pid in S.links) if (Object.prototype.hasOwnProperty.call(S.links, pid)) AC.MP._sendToPeer(pid, { t: 'mp-start', period: B.period, mapId: B.mapId || 'coast' });
     return true;
   }
   function startGuest(msg) {
     if (B.active) return false;
     var S = sec(); if (!S) return false;
+    var _gPreMap = (AC.MapRegistry && AC.MapRegistry.resolveRoomMap && AC.MapRegistry.resolveRoomMap((msg && msg.mapId) || 'coast')) || 'coast';
+    var _gPreDef = AC.MapRegistry && AC.MapRegistry.get(_gPreMap);
+    if (_gPreDef && _gPreDef.assets && AC.MapAssets && !AC.MapAssets.ready(_gPreMap)) { beginMapPreload(_gPreMap, true, msg); return true; }
     document.body.classList.add('mp-battle-on');
     B.active = true; B.role = 'guest'; B.selfId = S.selfId || ''; B.hostId = 'host'; B.period = (msg && msg.period === 'night') ? 'night' : 'day'; B.remotes = {}; B.sendAcc = 0; B.error = ''; setupMenuState();
     try { S.matchActive = true; } catch (e0) {}
+    var _gmapId = applyMapDef((msg && msg.mapId) || 'coast');
     var room = document.getElementById('mpRoom'); if (room) room.classList.add('hidden');
     AC.Game._mpBattle = B;
     setupGuestHandlers();
-    try { AC.Game.startGame(B.period === 'night' ? 'night' : 'day', 'coast'); } catch (e) { B.error = 'startGuest: ' + e.message; B.active = false; AC.Game._mpBattle = null; if (room) room.classList.remove('hidden'); return false; }
+    try { AC.Game.startGame(B.period === 'night' ? 'night' : 'day', _gmapId); } catch (e) { B.error = 'startGuest: ' + e.message; B.active = false; AC.Game._mpBattle = null; if (room) room.classList.remove('hidden'); return false; }
     beginLoading();
     return true;
   }
@@ -948,6 +1013,18 @@
      规则仍是：初始在区内不补给，飞出本阵营补给圈再飞回才补给。 */
   var SUPPLY_RADIUS = 3600;
   var FACTION_SPAWNS = { A: { x: -2300, y: 1300, z: -6000 }, B: { x: 2200, y: 1000, z: 5000 } };
+  function applyMapDef(id) {
+    var reg = AC.MapRegistry, d = reg && reg.get(id);
+    if (!d || !d.enabled) d = reg && reg.get('coast');
+    if (!d) { B.mapId = 'coast'; return 'coast'; }
+    B.mapId = d.id;
+    if (d.spawns && d.spawns.A && d.spawns.B) { FACTION_SPAWNS = { A: Object.assign({}, d.spawns.A), B: Object.assign({}, d.spawns.B) }; }
+    SUPPLY_RADIUS = d.supplyRadius || 3600;
+    if (d.deployMap) { DEPLOY_MAP.zMin = d.deployMap.zMin; DEPLOY_MAP.zMax = d.deployMap.zMax; DEPLOY_MAP.xMin = d.deployMap.xMin; DEPLOY_MAP.xMax = d.deployMap.xMax; DEPLOY_MAP.orientation = d.deployMap.orientation || ''; DEPLOY_MAP.imageExtent = d.deployMap.imageExtent || 15025; }
+    if (d.supplyZones && d.supplyZones.length) B.supplyZones = d.supplyZones.map(function (z) { return { x: z.x, z: z.z }; });
+    B.supplyRadius = SUPPLY_RADIUS;
+    return d.id;
+  }
   function myTeam() { return playerFaction(sec(), B.selfId) === 'B' ? 'B' : 'A'; }
   function updateSupplyZone() {
     var P = AC.Player; if (!P) return;
@@ -994,9 +1071,10 @@
     if (B.role !== 'host' || B.ciws) return;
     syncCiwsConfig();
     var G = AC.World && AC.World.groundHeightAt ? AC.World : null;
-    var a1 = G ? G.groundHeightAt(-3000, -6300) : 0, a2 = G ? G.groundHeightAt(-1600, -6300) : 0;
-    B.ciws = [ { team: 'A', x: -3000, y: Math.max(20, a1 + 16), z: -6300, cd: 1.2 }, { team: 'A', x: -1600, y: Math.max(20, a2 + 16), z: -6300, cd: 1.55 },
-      { team: 'B', x: 2200, y: 34, z: 5000, cd: 1.3 }, { team: 'B', x: 1020, y: 27, z: 5280, cd: 1.6 } ];
+    var _md = AC.MapRegistry && AC.MapRegistry.get(B.mapId || 'coast'), _defs = (_md && _md.ciws && _md.ciws.length) ? _md.ciws : [
+      { team: 'A', x: -3000, z: -6300, yFromGround: 16 }, { team: 'A', x: -1600, z: -6300, yFromGround: 16 },
+      { team: 'B', x: 2200, z: 5000, y: 34 }, { team: 'B', x: 1020, z: 5280, y: 27 } ];
+    B.ciws = _defs.map(function (c, i) { var y = c.y; if (y == null) y = Math.max(20, (G ? G.groundHeightAt(c.x, c.z) : 0) + (c.yFromGround != null ? c.yFromGround : 16)); return { team: c.team, x: c.x, y: y, z: c.z, cd: 1.2 + ((i * 0.35) % 0.7) }; });
   }
   function targetState(t) {
     if (!t) return null;

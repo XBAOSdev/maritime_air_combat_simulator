@@ -40,7 +40,7 @@
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function isHost() { return !!S && S.role === 'host'; }
   function defaultSettings() {
-    return { aiA: DEFAULT_AI_A, aiB: DEFAULT_AI_B, durationIndex: 1, map: 'coast', period: 'day' };
+    return { aiA: DEFAULT_AI_A, aiB: DEFAULT_AI_B, durationIndex: 1, map: 'bay', period: 'day' };
   }
   function newState(role) {
     return {
@@ -170,6 +170,7 @@
     els.day.disabled = !h; els.night.disabled = !h;
     els.day.classList.toggle('on', st.period !== 'night');
     els.night.classList.toggle('on', st.period === 'night');
+    var _cards = els.mapCards || []; for (var _ci = 0; _ci < _cards.length; _ci++) { var _cid = _cards[_ci].getAttribute('data-map'); var _ok = !AC.MapRegistry || AC.MapRegistry.enabled(_cid); _cards[_ci].style.display = _ok ? '' : 'none'; _cards[_ci].disabled = !h || !_ok; var _on = (st.map || 'bay') === _cid; _cards[_ci].classList.toggle('on', _on); _cards[_ci].setAttribute('aria-pressed', _on ? 'true' : 'false'); }
     els.aiHint.textContent = '当前 AI 合计 ' + (st.aiA + st.aiB) + ' / 16 架（两阵营 AI 合计最多 16 架）。没有独立的 PVP/PVE 开关：玩家与 AI 的阵营分配自然决定玩法。';
   }
 
@@ -288,7 +289,7 @@
       var mf = msg.faction === 'B' ? 'B' : 'A';
       hostSetFaction(p.pid, mf);
       if (AC.MP && AC.MP.Battle && AC.MP.Battle.onMidGuest) AC.MP.Battle.onMidGuest(p.pid, mf);
-      sendCtrl(p, { t: 'mp-mid-start', period: (AC.MP.Battle.state().period === 'night' ? 'night' : 'day'), faction: mf });
+      sendCtrl(p, { t: 'mp-mid-start', period: (AC.MP.Battle.state().period === 'night' ? 'night' : 'day'), faction: mf, mapId: AC.MP.Battle.state().mapId || 'coast' });
     }
     return;
   }
@@ -355,10 +356,28 @@
     renderRoom();
     if (idx >= 0) toast((kicked ? '已移出 ' : '') + (p.name || '访客') + (kicked ? '' : ' 已断开'));
   }
+  var _confirmResolve = null;
+  function settleConfirm(ok) { if (!_confirmResolve) return; var fn = _confirmResolve; _confirmResolve = null; var el = document.getElementById('mpConfirm'); if (el) el.classList.add('hidden'); fn(!!ok); }
+  function confirmDialog(text) {
+    if (_confirmResolve) settleConfirm(false);
+    return new Promise(function (resolve) {
+      _confirmResolve = resolve;
+      var el = document.getElementById('mpConfirm');
+      if (!el) {
+        el = document.createElement('section'); el.id = 'mpConfirm'; el.className = 'mp-confirm';
+        el.innerHTML = '<div class="mp-confirm-card"><p id="mpConfirmText"></p><div class="mp-confirm-btns"><button class="btn" id="mpConfirmCancel" type="button">取消</button><button class="btn primary" id="mpConfirmOk" type="button">确定</button></div></div>';
+        document.body.appendChild(el);
+        el.addEventListener('click', function (e) { if (e.target === el) settleConfirm(false); });
+        document.getElementById('mpConfirmCancel').addEventListener('click', function () { settleConfirm(false); });
+        document.getElementById('mpConfirmOk').addEventListener('click', function () { settleConfirm(true); });
+      }
+      document.getElementById('mpConfirmText').textContent = text || '';
+      el.classList.remove('hidden');
+    });
+  }
   function confirmKick(pid, name) {
     if (!S || S.role !== 'host') return;
-    if (typeof window.confirm === 'function' && !window.confirm('确定将「' + name + '」移出房间吗？')) return;
-    removeGuest(pid, 'kicked', true);
+    confirmDialog('确定将「' + name + '」移出房间吗？').then(function (ok) { if (ok && S && S.role === 'host') removeGuest(pid, 'kicked', true); });
   }
 
   function createHostPending() {
@@ -760,6 +779,12 @@
       S.room.settings.durationIndex = v; S.room.rev++; broadcastRoom();
     }
   }
+  function setMap(id) {
+    if (!S || S.role !== 'host') return;
+    if (AC.MapRegistry && !AC.MapRegistry.enabled(id)) return;
+    if (S.room.settings.map === id) return;
+    S.room.settings.map = id; bumpRoom();
+  }
   function setPeriod(p) {
     if (!S || S.role !== 'host' || (p !== 'day' && p !== 'night')) return;
     if (S.room.settings.period === p) return;
@@ -771,7 +796,7 @@
     return {
       room: $('mpRoom'), leave: $('mprLeave'), leaveLabel: $('mprLeaveLabel'), count: $('mprCount'), role: $('mprRole'),
       invite: $('mprInvite'), players: $('mprPlayers'), aiA: $('mprAiA'), aiB: $('mprAiB'), aiHint: $('mprAiHint'),
-      duration: $('mprDuration'), durationVal: $('mprDurationVal'), day: $('mprDay'), night: $('mprNight'),
+      duration: $('mprDuration'), durationVal: $('mprDurationVal'), day: $('mprDay'), night: $('mprNight'), mapCards: document.querySelectorAll('.mpr-mapcard[data-map]'),
       start: $('mprStart'), wait: $('mprWait'), modal: $('mpModal'), modalTitle: $('mpmTitle'), modalStep: $('mpmStep'),
       modalBody: $('mpmBody'), modalMsg: $('mpmMsg'), modalClose: $('mpmClose'), toast: $('mpToast')
     };
@@ -824,8 +849,11 @@
     if (!S) return;
     var host = S.role === 'host';
     var text = host ? '确定解散房间？所有访客都会断开。' : '确定离开房间？';
-    if (typeof window.confirm === 'function' && !window.confirm(text)) return;
-    leaveRoom(host && S.room.players.length > 1 ? '房间已解散' : '');
+    confirmDialog(text).then(function (ok) {
+      if (!ok || !S) return;
+      var stillHost = S.role === 'host';
+      leaveRoom(stillHost && S.room.players.length > 1 ? '房间已解散' : '');
+    });
   }
 
   /* 第 137 轮：开局条件 —— 房主一个人也可以开局（本地房 + AI 测试），
@@ -866,6 +894,7 @@
     els.duration.addEventListener('input', onDurationInput);
     els.day.addEventListener('click', function () { if (AC.Audio) AC.Audio.uiClick(); setPeriod('day'); });
     els.night.addEventListener('click', function () { if (AC.Audio) AC.Audio.uiClick(); setPeriod('night'); });
+    if (els.mapCards) for (var _mi = 0; _mi < els.mapCards.length; _mi++) (function (card) { card.addEventListener('click', function () { if (AC.Audio) AC.Audio.uiClick(); setMap(card.getAttribute('data-map')); }); })(els.mapCards[_mi]);
     els.start.addEventListener('click', function (e) {
       e.preventDefault();
       if (!isHost()) return;
@@ -886,6 +915,7 @@
     /* Esc：先关弹窗（弹窗关闭=取消本次邀请/加入），再离开房间 */
     window.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape' && e.code !== 'Escape') return;
+      var _cf = document.getElementById('mpConfirm'); if (_cf && !_cf.classList.contains('hidden')) { e.preventDefault(); e.stopImmediatePropagation(); settleConfirm(false); return; }
       if (!S || !S.open) return;
       e.preventDefault(); e.stopImmediatePropagation();
       if (S.modal) closeModal(); else onLeaveClick();
@@ -905,7 +935,7 @@
     canStartBattle: canStartBattle,
     sideCounts: sideCounts,
     showRoomPage: showRoomPage,
-    openMatchInvite: openMatchInvite,
+    openMatchInvite: openMatchInvite, confirm: confirmDialog,
     leaveRoom: function (msg) { leaveRoom(msg); },
     toast: toast,
     _sendToPeer: function (pid, msg) { if (S && S.links[pid]) return sendCtrl(S.links[pid], msg); return false; },

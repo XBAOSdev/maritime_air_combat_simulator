@@ -2984,3 +2984,17 @@ body.mp-deploy-on #kbHints, body.mp-deploy-on #touchLayer, body.mp-deploy-on #tc
 
 .mp-deploy-menu-btn { position: absolute; left: max(18px, 3vw); top: max(16px, env(safe-area-inset-top)); z-index: 8; padding: 9px 16px; min-height: 38px; border: 1px solid rgba(227,193,125,.55); border-radius: 4px; background: rgba(6,16,26,.72); color: #f0dfba; font: 500 14px/1 'Source Han Sans SC', sans-serif; letter-spacing: .12em; cursor: pointer; pointer-events: auto; }
 .mp-deploy-menu-btn:active { background: rgba(227,193,125,.22); }
+
+/* 第 165 轮：房间/对局确认弹窗，替代在移动端被拦截或无响应的原生 confirm */
+.mp-confirm { position: fixed; inset: 0; z-index: 620; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(3,8,11,.78); pointer-events: auto; }
+.mp-confirm.hidden { display: none !important; }
+.mp-confirm-card { width: min(420px, 88vw); border: 1px solid rgba(190,170,125,.5); background: #0c1517; color: #e7ece4; padding: 22px 22px 18px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+.mp-confirm-card p { margin: 0 0 20px; font-size: 15px; line-height: 1.7; letter-spacing: .03em; }
+.mp-confirm-btns { display: flex; justify-content: flex-end; gap: 12px; }
+.mp-confirm-btns .btn { min-width: 88px; }
+
+/* 第 172 轮：联机房间地图列表（新月湾在上，海岸线在下） */
+.mpr-mapcard[data-map] { width: 100%; margin: 0 0 6px; font: inherit; color: inherit; text-align: left; cursor: pointer; pointer-events: auto; }
+.mpr-mapcard[data-map]:disabled { cursor: default; }
+.mpr-mapcard[data-map]:not(.on) { opacity: .62; border-color: rgba(217,177,102,.28); background: rgba(217,177,102,.025); }
+.mpr-mapcard[data-map].on { opacity: 1; }

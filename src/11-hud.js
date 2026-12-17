@@ -1744,7 +1744,8 @@
 
       /* 第 142 轮：海岸线联机两个阵营出生点各有半径 3600m 的补给圈（绿色虚线，半透明）。 */
       if (AC.MP && AC.MP.Battle && AC.MP.Battle.isActive && AC.MP.Battle.isActive() && player && player.pos) {
-        const _zones = [[-2300, -6000], [2200, 5000]], _sr = 3600;
+        const _mpBs = AC.MP.Battle.state();
+        const _zones = (_mpBs.supplyZones || []).map(function (z) { return [z.x, z.z]; }), _sr = _mpBs.supplyRadius || 3600;
         ctx.save();
         ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
         ctx.strokeStyle = 'rgba(126, 226, 152, 0.72)';

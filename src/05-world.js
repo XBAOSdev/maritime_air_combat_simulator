@@ -1690,7 +1690,7 @@
        ⚠ 必须走 _forceRebuild：setMaterialQuality 的早退条件（材质档没变）
          会把这次重建吞掉，表现就是"进了海战地图还有岛"。 */
     setTheater(t) {
-      const want = (t === 'sea') ? 'sea' : (t === 'coast' ? 'coast' : 'islands');
+      const want = (t === 'sea') ? 'sea' : (t === 'coast' ? 'coast' : (t === 'bay' ? 'bay' : 'islands'));
       if (this._islandCountBase === undefined) {
         this._islandCountBase = CFG.world.islandCount || 26;
         this._arenaBase = {
@@ -1701,7 +1701,7 @@
       }
       if (this.theater === want) return want;
       this.theater = want;
-      CFG.world.islandCount = (want === 'sea' || want === 'coast') ? 0 : this._islandCountBase;
+      CFG.world.islandCount = (want === 'sea' || want === 'coast' || want === 'bay') ? 0 : this._islandCountBase;
       /* 【第 47 轮】对海的战场尺度必须跟着舰队间距放大：
          两支舰队拉到 ±4800 之后，旧的 aiArenaRadius=5200 会把刚起飞的
          舰载机立刻夹回圆心附近（表现为"敌机一出甲板就拐弯往回飞"），
@@ -1716,9 +1716,10 @@
         CFG.world.softBoundary = 16000;
         CFG.world.boundaryPush = 15500;
       } else {
-        CFG.world.aiArenaRadius = B.ai;
-        CFG.world.softBoundary = B.soft;
-        CFG.world.boundaryPush = B.push;
+        var _mapDef = AC.MapRegistry && AC.MapRegistry.get(want), _mw = _mapDef && _mapDef.world;
+        CFG.world.aiArenaRadius = (_mw && _mw.aiArenaRadius) || B.ai;
+        CFG.world.softBoundary = (_mw && _mw.softBoundary) || B.soft;
+        CFG.world.boundaryPush = (_mw && _mw.boundaryPush != null) ? _mw.boundaryPush : ((_mw && _mw.softBoundary) ? (B.push + (_mw.softBoundary - B.soft)) : B.push);
       }
       this.islands = [];
       if (this.scene) {
@@ -2252,11 +2253,23 @@
       }
       for (let mb = 0; mb < 4; mb++) { const list = towerBuckets[mb]; if (!list.length || !THREE.InstancedMesh) continue; const ti = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), towerMats[mb], list.length), td = new THREE.Object3D(); for (let k = 0; k < list.length; k++) { const it = list[k]; td.position.set(it.x, it.y, it.z); td.rotation.set(0, it.ry || 0, 0); td.scale.set(it.sx, it.sy, it.sz); td.updateMatrix(); ti.setMatrixAt(k, td.matrix); } ti.instanceMatrix.needsUpdate = true; ti.frustumCulled = false; group.add(ti); }
       group.frustumCulled = false; scene.add(group); this._islandGroup = group; this._coastGroup = group; this.islands = [];
-      this.groundHeightAt = function (x, z) { const thisWorld = AC && AC.World; return (thisWorld && thisWorld.theater === 'coast') ? hAt(x, z) : 0; };
+      this.groundHeightAt = function (x, z) { const thisWorld = AC && AC.World; return (thisWorld && (thisWorld.theater === 'coast' || thisWorld.theater === 'bay')) ? hAt(x, z) : 0; };
       return;
     },
 
+    /* 第 166 轮：Blender 海湾地图分支。模型尚未预加载或未启用时回退原海岸线，绝不抛错阻塞旧游戏。 */
+    _buildBay(scene) {
+      var cache = AC.MapAssets && AC.MapAssets.ready('bay');
+      if (!cache || !cache.gltf || !cache.gltf.scene) { this._buildCoast(scene); return; }
+      var group = new THREE.Group(), model = cache.gltf.scene.clone(true);
+      group.add(model); group.frustumCulled = false; scene.add(group);
+      this._islandGroup = group; this._coastGroup = group; this._bayGroup = group; this.islands = [];
+      var sample = cache.sampleHeight;
+      this.groundHeightAt = function (x, z) { return sample ? sample(x, z) : 0; };
+    },
+
     _buildIslands(scene) {
+      if (this.theater === 'bay') { this._buildBay(scene); return; }
       if (this.theater === 'coast') { this._buildCoast(scene); return; }
       const group = new THREE.Group();
       const tier = this.quality;

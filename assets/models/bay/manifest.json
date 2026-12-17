@@ -1,0 +1,2202 @@
+{
+  "schema": "maritime-air-combat.map-manifest/1",
+  "assetVersion": "0.1.0",
+  "mapId": "bay",
+  "displayName": "新月湾",
+  "englishName": "Crescent Bay",
+  "status": "model_and_preview_candidate_not_integrated",
+  "generatedAt": "2026-12-17 21:43:52 +0800",
+  "modelingBaselineGameVersion": "v3.8.63_2026-12-16",
+  "reportedProjectVersionAtDelivery": "v3.8.71_2026-12-16",
+  "modelUrl": "bay_world.glb",
+  "authorship": "本项目原创程序化建模与原创程序化贴图；未下载第三方模型、图片或 HDRI；未启用插件素材库。",
+  "coordinateSystem": {
+    "units": "meter",
+    "up": "+Y",
+    "right": "+X",
+    "depth": "+Z",
+    "handedness": "right-handed",
+    "authoring": "Blender (X,Y,Z) = game (x,-z,y)，glTF 2.0 默认 Y-up 导出后回到游戏坐标 (x,y,z)",
+    "azimuthConvention": "CIWS yaw 绕游戏 +Y 轴，0° 朝 -Z；朝向向量 = [-sin(yaw),0,-cos(yaw)]"
+  },
+  "terrain": {
+    "domain": {
+      "xMin": -12000.0,
+      "xMax": 12000.0,
+      "zMin": -15000.0,
+      "zMax": 15000.0
+    },
+    "widthX": 24000.0,
+    "depthZ": 30000.0,
+    "gridNodes": {
+      "nx": 449,
+      "nz": 561
+    },
+    "gridSpacingXZ": [
+      53.571428571,
+      53.571428571
+    ],
+    "seaLevel": 0.0,
+    "landNodes": 40051,
+    "landMinY": 10.0084,
+    "landMaxY": 967.956238,
+    "maxHeightAt": [
+      -7125.0,
+      535.714286
+    ],
+    "topMeshTriangles": 82346,
+    "verticalCliffs": {
+      "fromTopToY": -46.0,
+      "triangles": 4528
+    },
+    "surfaceRule": "海面为原版 World 水体 y=0，不在 GLB 内。陆地面只在 y>0 处存在，岸边沿高度场等值线裁成清晰竖直岩壁，岩壁穿过 y=0，无水平陆地面贴在海平面上。",
+    "biomeNotes": "主岛为月牙形环抱内湾，西侧最高；内湾低坡为原创草地、裸岩、沙滩北纬贴图；外岸为悬崖；十座独立礁岛颜色分绿丘、玄武岩与灯塔礁。"
+  },
+  "heightmap": {
+    "file": "heightmap_16bit.png",
+    "format": "PNG 灰度 16 位无符号，color type 0，bit depth 16，非隔行，PNG 网络大端",
+    "width": 449,
+    "height": 561,
+    "orientation": "第一行北端 z=-15000，最后一行南端 z=+15000；第一列西端 x=-12000，最后一列东端 x=+12000；行列均包含端点。",
+    "sampleMeaning": "节点对齐的地表顶高，海上节点为 0。",
+    "encodedMin": 0,
+    "encodedMax": 65535,
+    "decodeFormula": "surfaceY_m = uint16BigEndian / 65535 * 2048.0",
+    "heightMinMeters": 0.0,
+    "heightMaxMeters": 2048.0,
+    "quantizationMeters": 0.03125047684443427,
+    "runtimeSampling": "建议双线性采样归一化 x,z 到 [0,NX-1]/[0,NZ-1]；值 <= 1.0 m 视为海面返回 0，否则返回正高度。网格外为深海 0。不要把正高度再减去海平面。",
+    "binaryFile": "heightmap_16bit.bin",
+    "binaryFormat": "无文件头，行优先 561 行 × 449 列，每节点 little-endian uint16；第 0 行北端 zMin，第 0 列西端 xMin；与同目录 16bit PNG 节点值一一对应。",
+    "binaryBytes": 503778,
+    "binarySha256": "7df6d5f30000a1b89495d43eea5ef171009a15abe1edc1941b205b93cb300e19",
+    "measured": {
+      "landNodeMinDecoded": 10.000153,
+      "landNodeMaxDecoded": 967.95227,
+      "maxRoundTripErrorMeters": 0.015625,
+      "seaNodes": 211838,
+      "sha256": "411afe1aab933ca11a8258670492c19466cad5d3c7f473c9643e7bb324fb7224"
+    },
+    "note": "高度场为运行时物理/出生/贴地参考；GLB 顶面是按高度场裁边的展示网格，两者在海岸线亚网格处可有数米级差异。"
+  },
+  "playableAirspace": {
+    "shape": "circle",
+    "center": [
+      0.0,
+      0.0
+    ],
+    "radius": 11800.0,
+    "softBoundary": 11800.0,
+    "boundaryPush": 11000.0,
+    "aiArenaRadius": 11000.0,
+    "note": "建议值。既有代码以原点为圆心的空气墙；半径 11800 的圆完整落在 24000×30000 地形域内，并完整包住双方 3600m 补给圈。请 lead 结合实际平衡决定。"
+  },
+  "factions": {
+    "A": {
+      "role": "land_base",
+      "name": "月弧航空基地",
+      "spawnSuggested": [
+        -5150.0,
+        1300.0,
+        -5200.0
+      ],
+      "spawnSurfacePoint": [
+        -5150.0,
+        -5200.0
+      ],
+      "surfaceY": 346.791,
+      "clearanceAboveSurface": 953.209,
+      "supplyCenter": [
+        -5150.0,
+        346.791,
+        -5200.0
+      ],
+      "note": "现有 placeLocalSpawn 使用 max(sp.y, ground+950) 并朝地图原点；此处 sp.y=1300 高于 surfaceY+950=1296.791，生效高度 1300m。"
+    },
+    "B": {
+      "role": "sea_anchorage",
+      "name": "东部海上锚地",
+      "spawnSuggested": [
+        6400.0,
+        1000.0,
+        2300.0
+      ],
+      "spawnSurfacePoint": [
+        6400.0,
+        2300.0
+      ],
+      "surfaceY": 0.0,
+      "waterY": 0.0,
+      "clearanceAboveSurface": 1000.0,
+      "supplyCenter": [
+        6400.0,
+        0.0,
+        2300.0
+      ],
+      "note": "B 锚地在月牙岛外海开口，不烘入舰船；建议由 lead 在原位生成游戏原有水面舰艇作为舰队，保留现有近防炮与战舰逻辑。海垒一号/二号是固定岸炮/海堡基座，可作为 CIWS 阵地。"
+    }
+  },
+  "supplyZones": [
+    {
+      "team": "A",
+      "center": [
+        -5150.0,
+        346.791,
+        -5200.0
+      ],
+      "radius": 3600.0
+    },
+    {
+      "team": "B",
+      "center": [
+        6400.0,
+        0.0,
+        2300.0
+      ],
+      "radius": 3600.0
+    }
+  ],
+  "separation": {
+    "spawnHorizontalMeters": 13771.438,
+    "sumSupplyRadii": 7200.0,
+    "gapBetweenSupplyCircles": 6571.438,
+    "aCenterToOrigin": 7318.641,
+    "bCenterToOrigin": 6800.735,
+    "bothSupplyCirclesFullyInsideWall": true,
+    "note": "两补给圈不重叠，圆心间净交战区宽度见 gapBetweenSupplyCircles。"
+  },
+  "ciws": {
+    "types": [
+      {
+        "id": "ciws_type_a",
+        "displayName": "隼眼七管转管近防炮",
+        "node": "CIWS_Type_A",
+        "file": "ciws/ciws_type_a.glb",
+        "origin": "ground-level bottom center on vertical traverse axis",
+        "heightMeters": 3.842,
+        "widthMeters": 5.391,
+        "lengthMeters": 7.046,
+        "barrels": 7,
+        "radome": "port-side white spherical search radome with EO tracker starboard",
+        "yawPivotHeightMeters": 1.07,
+        "restBarrelAxisLocal": [
+          0,
+          0,
+          -1
+        ],
+        "restBarrelElevationDeg": 8.14,
+        "pitchPivotLocalThree": [
+          0.28,
+          2.22,
+          -0.02
+        ],
+        "triangles": 7578
+      },
+      {
+        "id": "ciws_type_b",
+        "displayName": "穹垒双联六管要塞近防炮",
+        "node": "CIWS_Type_B",
+        "file": "ciws/ciws_type_b.glb",
+        "origin": "ground-level bottom center on vertical traverse axis",
+        "heightMeters": 7.015,
+        "widthMeters": 5.96,
+        "lengthMeters": 7.35,
+        "barrels": 12,
+        "gunClusters": 2,
+        "radome": "large white spherical search radome with orange equatorial band, twin EO tracker balls",
+        "yawPivotHeightMeters": 1.55,
+        "restBarrelAxisLocal": [
+          0,
+          0,
+          -1
+        ],
+        "restBarrelElevationDeg": 7.16,
+        "pitchPivotLocalThree": [
+          0.0,
+          3.06,
+          0.04
+        ],
+        "triangles": 9852
+      }
+    ],
+    "deployments": [
+      {
+        "id": "CIWS_Deploy_A1_FalconEye",
+        "label": "A 阵营西砲位 隼眼",
+        "type": "ciws_type_a",
+        "node": "CIWS_Deploy_A1_FalconEye",
+        "locationKind": "月弧航空基地后场西侧硬化土台",
+        "position": [
+          -5955.207,
+          346.791,
+          -5132.603
+        ],
+        "groundOrDeckY": 346.791,
+        "yawRad": -2.28214,
+        "yawDeg": 229.243,
+        "facing": [
+          0.757485,
+          0.0,
+          0.652852
+        ]
+      },
+      {
+        "id": "CIWS_Deploy_A2_DomeBastion",
+        "label": "A 阵营东砲位 穹垒",
+        "type": "ciws_type_b",
+        "node": "CIWS_Deploy_A2_DomeBastion",
+        "locationKind": "月弧航空基地后场东侧硬化土台",
+        "position": [
+          -4947.418,
+          346.791,
+          -6015.758
+        ],
+        "groundOrDeckY": 346.791,
+        "yawRad": -2.453336,
+        "yawDeg": 219.434,
+        "facing": [
+          0.635192,
+          0.0,
+          0.772354
+        ]
+      },
+      {
+        "id": "CIWS_Deploy_B1_DomeBastion",
+        "label": "B 阵营海垒一号 穹垒",
+        "type": "ciws_type_b",
+        "node": "CIWS_Deploy_B1_DomeBastion",
+        "locationKind": "海垒一号炮台顶甲板",
+        "position": [
+          5750.0,
+          19.32,
+          1700.0
+        ],
+        "groundOrDeckY": 19.32,
+        "yawRad": 1.283333,
+        "yawDeg": 73.53,
+        "facing": [
+          -0.958966,
+          0.0,
+          -0.28352
+        ]
+      },
+      {
+        "id": "CIWS_Deploy_B2_FalconEye",
+        "label": "B 阵营海垒二号 隼眼",
+        "type": "ciws_type_a",
+        "node": "CIWS_Deploy_B2_FalconEye",
+        "locationKind": "海垒二号炮台顶甲板",
+        "position": [
+          7100.0,
+          19.32,
+          1550.0
+        ],
+        "groundOrDeckY": 19.32,
+        "yawRad": 1.355859,
+        "yawDeg": 77.685,
+        "facing": [
+          -0.97699,
+          0.0,
+          -0.213286
+        ]
+      }
+    ],
+    "places": [
+      {
+        "id": "sea_fort_1",
+        "name": "海垒一号",
+        "x": 5750.0,
+        "z": 1700.0,
+        "deckY": 18.8,
+        "gunMountTopY": 19.32
+      },
+      {
+        "id": "sea_fort_2",
+        "name": "海垒二号",
+        "x": 7100.0,
+        "z": 1550.0,
+        "deckY": 18.8,
+        "gunMountTopY": 19.32
+      }
+    ]
+  },
+  "landmarks": [
+    {
+      "id": "airbase_yuehu",
+      "name": "月弧航空基地",
+      "type": "A 阵营陆上基地",
+      "center": [
+        -5150.0,
+        346.791,
+        -5200.0
+      ],
+      "runway": {
+        "length": 1980.0,
+        "width": 132.0,
+        "yawRad": 0.719583,
+        "heading": "沿月牙岛西北段切线，朝向可俯看内湾与港口"
+      },
+      "features": [
+        "沥青跑道与七段式跑道号",
+        "四座半椭圆拱顶机堡",
+        "玻璃塔台、旋转监视雷达与通信杆",
+        "三座燃料储罐与输油管",
+        "保障楼、营房、器材库、风向袋、高杆灯",
+        "两座 CIWS 硬化炮位"
+      ]
+    },
+    {
+      "id": "yuegang_port",
+      "name": "月港集装箱码头",
+      "type": "港口",
+      "quay": {
+        "x": [
+          -5350.0,
+          -4320.0
+        ],
+        "z": [
+          -400.0,
+          1500.0
+        ],
+        "topY": 15.5,
+        "bottomY": -22.0
+      },
+      "cranes": 6,
+      "cranePositions": [
+        {
+          "x": -4410.0,
+          "z": -120.0
+        },
+        {
+          "x": -4410.0,
+          "z": 180.0
+        },
+        {
+          "x": -4410.0,
+          "z": 480.0
+        },
+        {
+          "x": -4410.0,
+          "z": 780.0
+        },
+        {
+          "x": -4410.0,
+          "z": 1080.0
+        },
+        {
+          "x": -4410.0,
+          "z": 1370.0
+        }
+      ],
+      "warehouses": 7,
+      "containerStacks": 217,
+      "containerUnits": 536,
+      "maxStackLayers": 4,
+      "features": [
+        "橙白岸桥、A 字架与吊具悬箱",
+        "红瓦与蓝灰瓦港仓",
+        "四个颜色的集装箱与堆位",
+        "黄色车道标线、护舷、缆桩、轨道"
+      ]
+    },
+    {
+      "id": "yuegang_civic_hall",
+      "name": "月港会馆",
+      "type": "钟楼地标",
+      "position": [
+        -6030.0,
+        1750.0
+      ],
+      "groundY": 135.245,
+      "plazaTopY": 136.015,
+      "features": [
+        "双翼新古典立面与石柱",
+        "中央钟楼四面钟盘、钟室与铜钟",
+        "铜绿八角穹顶与风向标",
+        "下沉石基圆广场、四角灯柱"
+      ]
+    },
+    {
+      "id": "returning_lighthouse",
+      "name": "归航灯塔",
+      "type": "离岸灯塔",
+      "rockCenter": [
+        7540.0,
+        3650.0
+      ],
+      "rockTopY": 69.731,
+      "towerRoofTopY": 195.731,
+      "features": [
+        "红白相间收分塔身与圆窗",
+        "环形观景廊、栏杆、发光灯室",
+        "铜绿穹顶、球形顶饰与避雷针",
+        "守塔人小屋、石基、烟囱与门窗"
+      ]
+    },
+    {
+      "id": "eagle_crest_radar",
+      "name": "鹰嘴山雷达站",
+      "type": "山顶雷达站",
+      "position": [
+        -7071.43,
+        589.29
+      ],
+      "groundY": 967.956,
+      "topY": 1129.956,
+      "features": [
+        "橙白航空警示色格构塔",
+        "大型预警雷达帆、馈源臂与警示灯",
+        "白色大型球形雷达罩与橙色腰线",
+        "混凝土掩体、太阳能板、卫星碟、微波天线"
+      ]
+    },
+    {
+      "id": "windridge",
+      "name": "风岭风电场",
+      "type": "山脊风电",
+      "count": 6,
+      "turbines": [
+        {
+          "id": "wind_01",
+          "x": 3297.78,
+          "z": 5840.1,
+          "groundY": 536.11,
+          "hubHeight": 164.0,
+          "rotorRadius": 82.0,
+          "yawTowardBay": -2.56563,
+          "topY": 782.11
+        },
+        {
+          "id": "wind_02",
+          "x": 2362.06,
+          "z": 6571.42,
+          "groundY": 475.53,
+          "hubHeight": 170.0,
+          "rotorRadius": 87.0,
+          "yawTowardBay": -2.74017,
+          "topY": 732.53
+        },
+        {
+          "id": "wind_03",
+          "x": 1107.97,
+          "z": 6923.99,
+          "groundY": 523.54,
+          "hubHeight": 174.0,
+          "rotorRadius": 90.0,
+          "yawTowardBay": -2.93215,
+          "topY": 787.54
+        },
+        {
+          "id": "wind_04",
+          "x": -240.17,
+          "z": 7155.85,
+          "groundY": 553.94,
+          "hubHeight": 169.0,
+          "rotorRadius": 86.0,
+          "yawTowardBay": -3.13287,
+          "topY": 808.94
+        },
+        {
+          "id": "wind_05",
+          "x": -1608.19,
+          "z": 7030.07,
+          "groundY": 525.79,
+          "hubHeight": 165.0,
+          "rotorRadius": 83.0,
+          "yawTowardBay": 2.94961,
+          "topY": 773.79
+        },
+        {
+          "id": "wind_06",
+          "x": -2883.22,
+          "z": 6536.46,
+          "groundY": 352.18,
+          "hubHeight": 161.0,
+          "rotorRadius": 80.0,
+          "yawTowardBay": 2.74889,
+          "topY": 593.18
+        }
+      ],
+      "features": [
+        "锥形钢塔与法兰环",
+        "机舱、轮毂、测风桅杆、航空灯",
+        "三叶片扭转翼型，六台相位各异"
+      ]
+    },
+    {
+      "id": "harbor_breakwaters",
+      "name": "北防波堤与南防波堤",
+      "type": "港湾防护",
+      "south": {
+        "name": "南防波堤",
+        "crestY": 13.7,
+        "controlPoints": [
+          [
+            -5018.03,
+            2588.34
+          ],
+          [
+            -4750.03,
+            2600.34
+          ],
+          [
+            -4380,
+            2670
+          ],
+          [
+            -3930,
+            2470
+          ],
+          [
+            -3510,
+            2140
+          ],
+          [
+            -3130,
+            1690
+          ],
+          [
+            -2805,
+            1230
+          ]
+        ],
+        "head": [
+          -2805.0,
+          1230.0
+        ],
+        "beacon": "red"
+      },
+      "north": {
+        "name": "北防波堤",
+        "crestY": 13.7,
+        "controlPoints": [
+          [
+            -4707.44,
+            -1947.67
+          ],
+          [
+            -4427.44,
+            -1942.67
+          ],
+          [
+            -4210,
+            -2060
+          ],
+          [
+            -3720,
+            -1830
+          ],
+          [
+            -3260,
+            -1400
+          ],
+          [
+            -2920,
+            -970
+          ],
+          [
+            -2785,
+            -790
+          ]
+        ],
+        "head": [
+          -2785.0,
+          -790.0
+        ],
+        "beacon": "green"
+      },
+      "features": [
+        "抛石斜坡、混凝土巡查道",
+        "绿色与红色导航灯桩、透镜与顶标"
+      ]
+    },
+    {
+      "id": "timber_piers",
+      "name": "渔业木栈桥",
+      "type": "码头",
+      "list": [
+        {
+          "name": "南湾渔码头",
+          "start": [
+            -2480.14,
+            4709.15
+          ],
+          "end": [
+            -2353.82,
+            4453.68
+          ],
+          "length": 285.0,
+          "width": 18.0,
+          "deckY": 5.9
+        },
+        {
+          "name": "北岬渔码头",
+          "start": [
+            -1533.16,
+            -4985.64
+          ],
+          "end": [
+            -1474.09,
+            -4732.44
+          ],
+          "length": 260.0,
+          "width": 17.0,
+          "deckY": 5.9
+        },
+        {
+          "name": "月港老栈桥",
+          "start": [
+            -5072.28,
+            2214.93
+          ],
+          "end": [
+            -4854.18,
+            2127.41
+          ],
+          "length": 235.0,
+          "width": 16.0,
+          "deckY": 5.9
+        }
+      ]
+    },
+    {
+      "id": "south_bay_village",
+      "name": "南湾村",
+      "type": "南岸村落",
+      "center": [
+        -2810.0,
+        5190.0
+      ],
+      "surfaceY": 221.985,
+      "houses": 19,
+      "features": [
+        "彩色坡顶民居",
+        "中心广场石井与木顶"
+      ]
+    },
+    {
+      "id": "north_cape_village",
+      "name": "北岬村",
+      "type": "北岸村落",
+      "center": [
+        -1735.0,
+        -5075.0
+      ],
+      "surfaceY": 60.833,
+      "houses": 15,
+      "features": [
+        "彩色坡顶民居",
+        "中心广场石井与木顶"
+      ]
+    },
+    {
+      "id": "sea_forts",
+      "name": "海垒一号与海垒二号",
+      "type": "B 阵营海上固定炮台",
+      "positions": [
+        {
+          "id": "sea_fort_1",
+          "name": "海垒一号",
+          "x": 5750.0,
+          "z": 1700.0,
+          "deckY": 18.8,
+          "gunMountTopY": 19.32
+        },
+        {
+          "id": "sea_fort_2",
+          "name": "海垒二号",
+          "x": 7100.0,
+          "z": 1550.0,
+          "deckY": 18.8,
+          "gunMountTopY": 19.32
+        }
+      ],
+      "features": [
+        "收分混凝土沉箱与防撞钢带",
+        "后置指挥掩体、旋转搜索雷达",
+        "弹药箱、旗杆、系泊绞盘、救生圈",
+        "甲板栏杆与顶部 CIWS 炮座"
+      ]
+    },
+    {
+      "id": "anchorage_buoys",
+      "name": "B 锚地航标浮标",
+      "type": "航道标识",
+      "center": [
+        6400.0,
+        2300.0
+      ],
+      "ringRadius": 1050.0,
+      "count": 10,
+      "buoys": [
+        {
+          "id": "buoy_01",
+          "x": 7442.45,
+          "z": 2425.7,
+          "color": "red",
+          "anchorY": 0.0
+        },
+        {
+          "id": "buoy_02",
+          "x": 7169.48,
+          "z": 3014.43,
+          "color": "green",
+          "anchorY": 0.0
+        },
+        {
+          "id": "buoy_03",
+          "x": 6602.59,
+          "z": 3330.27,
+          "color": "red",
+          "anchorY": 0.0
+        },
+        {
+          "id": "buoy_04",
+          "x": 5958.32,
+          "z": 3252.59,
+          "color": "green",
+          "anchorY": 0.0
+        },
+        {
+          "id": "buoy_05",
+          "x": 5482.76,
+          "z": 2811.04,
+          "color": "red",
+          "anchorY": 0.0
+        },
+        {
+          "id": "buoy_06",
+          "x": 5357.55,
+          "z": 2174.3,
+          "color": "green",
+          "anchorY": 0.0
+        },
+        {
+          "id": "buoy_07",
+          "x": 5630.52,
+          "z": 1585.57,
+          "color": "red",
+          "anchorY": 0.0
+        },
+        {
+          "id": "buoy_08",
+          "x": 6197.41,
+          "z": 1269.73,
+          "color": "green",
+          "anchorY": 0.0
+        },
+        {
+          "id": "buoy_09",
+          "x": 6841.68,
+          "z": 1347.41,
+          "color": "red",
+          "anchorY": 0.0
+        },
+        {
+          "id": "buoy_10",
+          "x": 7317.24,
+          "z": 1788.96,
+          "color": "green",
+          "anchorY": 0.0
+        }
+      ]
+    },
+    {
+      "id": "yuegang_old_pier",
+      "name": "月港老栈桥",
+      "type": "历史木栈桥",
+      "note": "西南岸的月港老栈桥与两座渔码头合计三座木栈桥，载于 timber_piers.list"
+    }
+  ],
+  "islandList": [
+    {
+      "id": "lighthouse_rock",
+      "kind": "lighthouse",
+      "center": [
+        7540.0,
+        3650.0
+      ],
+      "rx": 405.0,
+      "rz": 340.0,
+      "angleRad": -0.35,
+      "peakY": 69.0
+    },
+    {
+      "id": "north_gate_rock",
+      "kind": "rock",
+      "center": [
+        6070.0,
+        -2330.0
+      ],
+      "rx": 180.0,
+      "rz": 260.0,
+      "angleRad": 0.35,
+      "peakY": 88.0
+    },
+    {
+      "id": "north_gate_spire",
+      "kind": "rock",
+      "center": [
+        6550.0,
+        -1430.0
+      ],
+      "rx": 105.0,
+      "rz": 155.0,
+      "angleRad": -0.25,
+      "peakY": 55.0
+    },
+    {
+      "id": "east_crown_island",
+      "kind": "green",
+      "center": [
+        10060.0,
+        -5050.0
+      ],
+      "rx": 790.0,
+      "rz": 510.0,
+      "angleRad": -0.38,
+      "peakY": 318.0
+    },
+    {
+      "id": "east_crown_spire",
+      "kind": "rock",
+      "center": [
+        10820.0,
+        -3850.0
+      ],
+      "rx": 300.0,
+      "rz": 235.0,
+      "angleRad": 0.22,
+      "peakY": 150.0
+    },
+    {
+      "id": "south_outer_island",
+      "kind": "green",
+      "center": [
+        9380.0,
+        7560.0
+      ],
+      "rx": 670.0,
+      "rz": 470.0,
+      "angleRad": 0.48,
+      "peakY": 252.0
+    },
+    {
+      "id": "south_outer_reef",
+      "kind": "rock",
+      "center": [
+        8280.0,
+        8740.0
+      ],
+      "rx": 300.0,
+      "rz": 230.0,
+      "angleRad": -0.28,
+      "peakY": 74.0
+    },
+    {
+      "id": "south_gate_rock",
+      "kind": "rock",
+      "center": [
+        5730.0,
+        3950.0
+      ],
+      "rx": 120.0,
+      "rz": 170.0,
+      "angleRad": 0.2,
+      "peakY": 42.0
+    },
+    {
+      "id": "west_breakwater_islet",
+      "kind": "rock",
+      "center": [
+        -10680.0,
+        7150.0
+      ],
+      "rx": 430.0,
+      "rz": 295.0,
+      "angleRad": 0.7,
+      "peakY": 110.0
+    },
+    {
+      "id": "north_outer_island",
+      "kind": "green",
+      "center": [
+        -8350.0,
+        -12100.0
+      ],
+      "rx": 670.0,
+      "rz": 420.0,
+      "angleRad": -0.32,
+      "peakY": 285.0
+    }
+  ],
+  "settlement": {
+    "townName": "月港镇",
+    "townhouses": 82,
+    "southVillageHouses": 19,
+    "northVillageHouses": 15,
+    "wallTypes": [
+      "奶油灰泥",
+      "蜜桃灰泥",
+      "薄荷灰泥",
+      "暖灰石砌"
+    ],
+    "roofTypes": [
+      "赤陶瓦",
+      "板岩蓝灰瓦"
+    ],
+    "floorHeightTown": 4.3,
+    "floorHeightVillage": 4.0
+  },
+  "harbor": {
+    "quay": {
+      "x": [
+        -5350.0,
+        -4320.0
+      ],
+      "z": [
+        -400.0,
+        1500.0
+      ],
+      "topY": 15.5,
+      "bottomY": -22.0
+    },
+    "warehouses": [
+      {
+        "x": -5160.0,
+        "z": -232,
+        "widthAlongZ": 180,
+        "depthAlongX": 104
+      },
+      {
+        "x": -5160.0,
+        "z": 40,
+        "widthAlongZ": 168,
+        "depthAlongX": 112
+      },
+      {
+        "x": -5160.0,
+        "z": 312,
+        "widthAlongZ": 180,
+        "depthAlongX": 104
+      },
+      {
+        "x": -5160.0,
+        "z": 584,
+        "widthAlongZ": 168,
+        "depthAlongX": 112
+      },
+      {
+        "x": -5160.0,
+        "z": 856,
+        "widthAlongZ": 180,
+        "depthAlongX": 104
+      },
+      {
+        "x": -5160.0,
+        "z": 1128,
+        "widthAlongZ": 168,
+        "depthAlongX": 112
+      },
+      {
+        "x": -5160.0,
+        "z": 1370,
+        "widthAlongZ": 135,
+        "depthAlongX": 104
+      }
+    ],
+    "containerYard": {
+      "columns": 5,
+      "stacks": 217,
+      "containers": 536,
+      "maxLayers": 4
+    },
+    "cranes": [
+      {
+        "x": -4410.0,
+        "z": -120.0
+      },
+      {
+        "x": -4410.0,
+        "z": 180.0
+      },
+      {
+        "x": -4410.0,
+        "z": 480.0
+      },
+      {
+        "x": -4410.0,
+        "z": 780.0
+      },
+      {
+        "x": -4410.0,
+        "z": 1080.0
+      },
+      {
+        "x": -4410.0,
+        "z": 1370.0
+      }
+    ],
+    "breakwaters": {
+      "north": {
+        "name": "北防波堤",
+        "crestY": 13.7,
+        "controlPoints": [
+          [
+            -4707.44,
+            -1947.67
+          ],
+          [
+            -4427.44,
+            -1942.67
+          ],
+          [
+            -4210,
+            -2060
+          ],
+          [
+            -3720,
+            -1830
+          ],
+          [
+            -3260,
+            -1400
+          ],
+          [
+            -2920,
+            -970
+          ],
+          [
+            -2785,
+            -790
+          ]
+        ],
+        "head": [
+          -2785.0,
+          -790.0
+        ],
+        "beacon": "green"
+      },
+      "south": {
+        "name": "南防波堤",
+        "crestY": 13.7,
+        "controlPoints": [
+          [
+            -5018.03,
+            2588.34
+          ],
+          [
+            -4750.03,
+            2600.34
+          ],
+          [
+            -4380,
+            2670
+          ],
+          [
+            -3930,
+            2470
+          ],
+          [
+            -3510,
+            2140
+          ],
+          [
+            -3130,
+            1690
+          ],
+          [
+            -2805,
+            1230
+          ]
+        ],
+        "head": [
+          -2805.0,
+          1230.0
+        ],
+        "beacon": "red"
+      }
+    },
+    "piers": [
+      {
+        "name": "南湾渔码头",
+        "start": [
+          -2480.14,
+          4709.15
+        ],
+        "end": [
+          -2353.82,
+          4453.68
+        ],
+        "length": 285.0,
+        "width": 18.0,
+        "deckY": 5.9
+      },
+      {
+        "name": "北岬渔码头",
+        "start": [
+          -1533.16,
+          -4985.64
+        ],
+        "end": [
+          -1474.09,
+          -4732.44
+        ],
+        "length": 260.0,
+        "width": 17.0,
+        "deckY": 5.9
+      },
+      {
+        "name": "月港老栈桥",
+        "start": [
+          -5072.28,
+          2214.93
+        ],
+        "end": [
+          -4854.18,
+          2127.41
+        ],
+        "length": 235.0,
+        "width": 16.0,
+        "deckY": 5.9
+      }
+    ],
+    "buoys": {
+      "center": [
+        6400.0,
+        2300.0
+      ],
+      "ringRadius": 1050.0,
+      "list": [
+        {
+          "id": "buoy_01",
+          "x": 7442.45,
+          "z": 2425.7,
+          "color": "red",
+          "anchorY": 0.0
+        },
+        {
+          "id": "buoy_02",
+          "x": 7169.48,
+          "z": 3014.43,
+          "color": "green",
+          "anchorY": 0.0
+        },
+        {
+          "id": "buoy_03",
+          "x": 6602.59,
+          "z": 3330.27,
+          "color": "red",
+          "anchorY": 0.0
+        },
+        {
+          "id": "buoy_04",
+          "x": 5958.32,
+          "z": 3252.59,
+          "color": "green",
+          "anchorY": 0.0
+        },
+        {
+          "id": "buoy_05",
+          "x": 5482.76,
+          "z": 2811.04,
+          "color": "red",
+          "anchorY": 0.0
+        },
+        {
+          "id": "buoy_06",
+          "x": 5357.55,
+          "z": 2174.3,
+          "color": "green",
+          "anchorY": 0.0
+        },
+        {
+          "id": "buoy_07",
+          "x": 5630.52,
+          "z": 1585.57,
+          "color": "red",
+          "anchorY": 0.0
+        },
+        {
+          "id": "buoy_08",
+          "x": 6197.41,
+          "z": 1269.73,
+          "color": "green",
+          "anchorY": 0.0
+        },
+        {
+          "id": "buoy_09",
+          "x": 6841.68,
+          "z": 1347.41,
+          "color": "red",
+          "anchorY": 0.0
+        },
+        {
+          "id": "buoy_10",
+          "x": 7317.24,
+          "z": 1788.96,
+          "color": "green",
+          "anchorY": 0.0
+        }
+      ]
+    }
+  },
+  "vegetation": {
+    "conifer_count": 1880,
+    "broadleaf_count": 360,
+    "conifer_vertex_count": 45120,
+    "broadleaf_vertex_count": 22320,
+    "conifer_materials": [
+      "MAT_FoliageMid",
+      "MAT_FoliageDark"
+    ],
+    "broadleaf_materials": [
+      "MAT_Trunk",
+      "MAT_FoliageDark",
+      "MAT_FoliageLight",
+      "MAT_FoliageMid"
+    ],
+    "method": "每棵树低模实体几何，同材质合并为两个网格；非硬件实例"
+  },
+  "lod": {
+    "strategy": "中远景 LOD：主文件中重复的静态建筑细节已按区域与材质合并；另导出纯远景低模 bay_world_lod.glb，可单独或按距离切换。",
+    "glb": {
+      "bytes": 9780128,
+      "sha256": "64d7da1266fba4cfedba2e9721893cf7ced88c15df132d45392d10c695af564c",
+      "gltfVersion": "2.0",
+      "generator": "Khronos glTF Blender I/O v5.3.43",
+      "nodes": 16,
+      "meshNodes": 16,
+      "uniqueMeshes": 16,
+      "materials": 33,
+      "textures": 21,
+      "images": 21,
+      "allImagesEmbedded": true,
+      "uniqueMeshTriangles": 81757,
+      "sceneTrianglesIncludingSharedInstances": 81757,
+      "uniqueMeshPositionVertices": 90534,
+      "sceneVerticesIncludingSharedInstances": 90534,
+      "drawCallsPrimitiveCount": 101,
+      "extensionsUsed": [
+        "KHR_materials_emissive_strength"
+      ],
+      "nodeNames": [
+        "GEO_Airbase_ControlTower",
+        "GEO_Airbase_Hangars",
+        "GEO_Airbase_Pavement",
+        "GEO_Breakwater_Beacons",
+        "GEO_Breakwater_CrestWalk",
+        "GEO_Breakwaters_RubbleMound",
+        "GEO_EagleCrest_RadarStation",
+        "GEO_Harbor_GantryCranes",
+        "GEO_Harbor_Quay",
+        "GEO_Harbor_Warehouses",
+        "GEO_LOD_Settlement_Blocks",
+        "GEO_LOD_Terrain_Cloud",
+        "GEO_LOD_Terrain_Coast",
+        "GEO_ReturningLighthouse_Hero",
+        "GEO_Windridge_TurbineFarm",
+        "GEO_Yuegang_CivicHall"
+      ]
+    },
+    "omits": [
+      "独立树木",
+      "城镇道路标线",
+      "集装箱堆场",
+      "浮标",
+      "近防炮与海垒炮台",
+      "机坪标线、储罐、加油设施等微细节"
+    ],
+    "whatItKeeps": [
+      "减面的地形与岸壁",
+      "城镇与两村简化房屋体量及彩瓦屋顶",
+      "月弧基地跑道、机库、塔台",
+      "码头、港仓、岸桥、会馆、灯塔、雷达站、风机、防波堤"
+    ],
+    "note": "主 GLB 三角面包含联接复制的四座 CIWS 实例绘制量；唯一网格三角面小于场景绘制三角面。LOD 是真实独立导出文件，不是仅改扩展名的副本。"
+  },
+  "exports": {
+    "bay_world.glb": {
+      "bytes": 27701652,
+      "sha256": "7d243cc232de1ccafe108ec992c4b6a666cb9b6f00f0a8f6469995a8b4a362cc",
+      "gltfVersion": "2.0",
+      "generator": "Khronos glTF Blender I/O v5.3.43",
+      "nodes": 31,
+      "meshNodes": 31,
+      "uniqueMeshes": 29,
+      "materials": 41,
+      "textures": 22,
+      "images": 22,
+      "allImagesEmbedded": true,
+      "uniqueMeshTriangles": 375962,
+      "sceneTrianglesIncludingSharedInstances": 393392,
+      "uniqueMeshPositionVertices": 571515,
+      "sceneVerticesIncludingSharedInstances": 592625,
+      "drawCallsPrimitiveCount": 213,
+      "extensionsUsed": [
+        "KHR_materials_emissive_strength"
+      ],
+      "nodeNames": [
+        "CIWS_Deploy_A1_FalconEye",
+        "CIWS_Deploy_A2_DomeBastion",
+        "CIWS_Deploy_B1_DomeBastion",
+        "CIWS_Deploy_B2_FalconEye",
+        "GEO_Airbase_ControlTower",
+        "GEO_Airbase_Hangars",
+        "GEO_Airbase_Markings",
+        "GEO_Airbase_Pavement",
+        "GEO_Airbase_SupportFacilities",
+        "GEO_AnchorageMarkerBuoys",
+        "GEO_Breakwater_Beacons",
+        "GEO_Breakwater_CrestWalk",
+        "GEO_Breakwaters_RubbleMound",
+        "GEO_EagleCrest_RadarStation",
+        "GEO_Forest_Broadleaf",
+        "GEO_Forest_Conifer",
+        "GEO_Harbor_ContainerYard",
+        "GEO_Harbor_GantryCranes",
+        "GEO_Harbor_Quay",
+        "GEO_Harbor_Warehouses",
+        "GEO_NorthCape_Village",
+        "GEO_ReturningLighthouse_Hero",
+        "GEO_SeaForts_OffshoreBatteries",
+        "GEO_SouthBay_Village",
+        "GEO_Terrain_Land",
+        "GEO_Terrain_SeaCliff",
+        "GEO_TimberPiers",
+        "GEO_Town_Roads",
+        "GEO_Windridge_TurbineFarm",
+        "GEO_Yuegang_CivicHall",
+        "GEO_Yuegang_Town_Buildings"
+      ]
+    },
+    "gltf/bay_world.gltf": {
+      "fallback": true,
+      "externalUrisChecked": 23,
+      "missing": [],
+      "bytes": 212496,
+      "sha256": "d1e5cdc56574447db91593d0e4a783437ca81aaa50fc509a20bfa3259c9a1253",
+      "note": "拆分 glTF + .bin + textures/；与 GLB 同一源场景，Y-up，无 Draco 压缩。适合作为上传后缀受限时的备选；未在游戏前端实测。"
+    },
+    "bay_world_lod.glb": {
+      "bytes": 9780128,
+      "sha256": "64d7da1266fba4cfedba2e9721893cf7ced88c15df132d45392d10c695af564c",
+      "gltfVersion": "2.0",
+      "generator": "Khronos glTF Blender I/O v5.3.43",
+      "nodes": 16,
+      "meshNodes": 16,
+      "uniqueMeshes": 16,
+      "materials": 33,
+      "textures": 21,
+      "images": 21,
+      "allImagesEmbedded": true,
+      "uniqueMeshTriangles": 81757,
+      "sceneTrianglesIncludingSharedInstances": 81757,
+      "uniqueMeshPositionVertices": 90534,
+      "sceneVerticesIncludingSharedInstances": 90534,
+      "drawCallsPrimitiveCount": 101,
+      "extensionsUsed": [
+        "KHR_materials_emissive_strength"
+      ],
+      "nodeNames": [
+        "GEO_Airbase_ControlTower",
+        "GEO_Airbase_Hangars",
+        "GEO_Airbase_Pavement",
+        "GEO_Breakwater_Beacons",
+        "GEO_Breakwater_CrestWalk",
+        "GEO_Breakwaters_RubbleMound",
+        "GEO_EagleCrest_RadarStation",
+        "GEO_Harbor_GantryCranes",
+        "GEO_Harbor_Quay",
+        "GEO_Harbor_Warehouses",
+        "GEO_LOD_Settlement_Blocks",
+        "GEO_LOD_Terrain_Cloud",
+        "GEO_LOD_Terrain_Coast",
+        "GEO_ReturningLighthouse_Hero",
+        "GEO_Windridge_TurbineFarm",
+        "GEO_Yuegang_CivicHall"
+      ]
+    },
+    "ciws/ciws_type_a.glb": {
+      "bytes": 2225224,
+      "sha256": "3ff04b7d19f85143c2d630f6866ee28e35dd28c849243f4021cb20b7abd2fc1d",
+      "gltfVersion": "2.0",
+      "generator": "Khronos glTF Blender I/O v5.3.43",
+      "nodes": 1,
+      "meshNodes": 1,
+      "uniqueMeshes": 1,
+      "materials": 10,
+      "textures": 7,
+      "images": 7,
+      "allImagesEmbedded": true,
+      "uniqueMeshTriangles": 7578,
+      "sceneTrianglesIncludingSharedInstances": 7578,
+      "uniqueMeshPositionVertices": 9191,
+      "sceneVerticesIncludingSharedInstances": 9191,
+      "drawCallsPrimitiveCount": 10,
+      "extensionsUsed": [
+        "KHR_materials_emissive_strength"
+      ],
+      "nodeNames": [
+        "CIWS_Type_A"
+      ]
+    },
+    "ciws/ciws_type_b.glb": {
+      "bytes": 1975668,
+      "sha256": "e289bd562e4f6ab29723b092645dc6763b895a882f985882d3b09131dadb8a76",
+      "gltfVersion": "2.0",
+      "generator": "Khronos glTF Blender I/O v5.3.43",
+      "nodes": 1,
+      "meshNodes": 1,
+      "uniqueMeshes": 1,
+      "materials": 9,
+      "textures": 6,
+      "images": 6,
+      "allImagesEmbedded": true,
+      "uniqueMeshTriangles": 9852,
+      "sceneTrianglesIncludingSharedInstances": 9852,
+      "uniqueMeshPositionVertices": 11919,
+      "sceneVerticesIncludingSharedInstances": 11919,
+      "drawCallsPrimitiveCount": 9,
+      "extensionsUsed": [
+        "KHR_materials_emissive_strength"
+      ],
+      "nodeNames": [
+        "CIWS_Type_B"
+      ]
+    }
+  },
+  "geometryTotals": {
+    "mainUniqueMeshTriangles": 375962,
+    "mainSceneDrawnTriangles": 393392,
+    "mainUniquePositionVertices": 571515,
+    "mainMaterials": 41,
+    "mainTexturesEmbedded": 22,
+    "mainDrawCallsPrimitiveCount": 213,
+    "lodTriangles": 81757,
+    "lodRatioToMainDrawn": 0.2078,
+    "ciwsATriangles": 7578,
+    "ciwsBTriangles": 9852,
+    "buildScriptSelfCheckUniqueTriangles": 375962,
+    "buildScriptSelfCheckDrawnTrianglesIncludingInstances": 393392,
+    "note": "此处全部由最终 GLB 访问器重新统计，非仅复制建模脚本估计。"
+  },
+  "objectTrianglesInWorldGLB": {
+    "GEO_Terrain_Land": 82346,
+    "GEO_Terrain_SeaCliff": 4528,
+    "GEO_Airbase_Pavement": 444,
+    "GEO_Airbase_Markings": 1320,
+    "GEO_Airbase_Hangars": 3776,
+    "GEO_Airbase_ControlTower": 1512,
+    "GEO_Airbase_SupportFacilities": 4380,
+    "GEO_Town_Roads": 5188,
+    "GEO_Yuegang_Town_Buildings": 95388,
+    "GEO_Yuegang_CivicHall": 6172,
+    "GEO_Harbor_Quay": 3412,
+    "GEO_Harbor_Warehouses": 2982,
+    "GEO_Harbor_ContainerYard": 6432,
+    "GEO_Harbor_GantryCranes": 12240,
+    "GEO_Breakwaters_RubbleMound": 852,
+    "GEO_Breakwater_CrestWalk": 168,
+    "GEO_Breakwater_Beacons": 888,
+    "GEO_TimberPiers": 3870,
+    "GEO_SeaForts_OffshoreBatteries": 7712,
+    "GEO_ReturningLighthouse_Hero": 5318,
+    "GEO_EagleCrest_RadarStation": 5404,
+    "GEO_Windridge_TurbineFarm": 5664,
+    "GEO_SouthBay_Village": 8182,
+    "GEO_NorthCape_Village": 6394,
+    "GEO_Forest_Conifer": 39480,
+    "GEO_Forest_Broadleaf": 37440,
+    "GEO_AnchorageMarkerBuoys": 7040,
+    "CIWS_Deploy_A1_FalconEye": 7578,
+    "CIWS_Deploy_A2_DomeBastion": 9852,
+    "CIWS_Deploy_B1_DomeBastion": 9852,
+    "CIWS_Deploy_B2_FalconEye": 7578
+  },
+  "textures": [
+    {
+      "file": "textures/asphalt.png",
+      "width": 512,
+      "height": 512,
+      "mode": "RGB",
+      "bytes": 536977,
+      "sha256": "f5f800afbd802f36de2208b00fdf284847e8d5c7c3d37136cee1108e2c185cdd"
+    },
+    {
+      "file": "textures/coastal_basalt.png",
+      "width": 512,
+      "height": 512,
+      "mode": "RGB",
+      "bytes": 424406,
+      "sha256": "cc0ff2bdba2a571565ff459a40ede78d7c018bb3e7f38a2e1badb8e9dd497ead"
+    },
+    {
+      "file": "textures/concrete_light.png",
+      "width": 512,
+      "height": 512,
+      "mode": "RGB",
+      "bytes": 377862,
+      "sha256": "6db2031534f8b38d573f41a45709b5d8c26a6b99a15a8a4380d1959bbeccc731"
+    },
+    {
+      "file": "textures/concrete_weathered.png",
+      "width": 512,
+      "height": 512,
+      "mode": "RGB",
+      "bytes": 306382,
+      "sha256": "1547e7de9a8d0e2c176d83f424d54226214f775dbe826f163f8ab1c1907d1111"
+    },
+    {
+      "file": "textures/container_navy.png",
+      "width": 256,
+      "height": 256,
+      "mode": "RGB",
+      "bytes": 65850,
+      "sha256": "b28a7d66dea944a85d4a67879b5247cb277f5bbf533420dac7988d6b42db9787"
+    },
+    {
+      "file": "textures/container_ochre.png",
+      "width": 256,
+      "height": 256,
+      "mode": "RGB",
+      "bytes": 77133,
+      "sha256": "bf64c2228a7398084a13fba204031bcda432bf1ff47e2dbdf3fd06a4ffde7364"
+    },
+    {
+      "file": "textures/container_rust.png",
+      "width": 256,
+      "height": 256,
+      "mode": "RGB",
+      "bytes": 70260,
+      "sha256": "ae02c0e59f52498b25c4804227964f17608dec57dcb7ffb3f132b5a3986908e7"
+    },
+    {
+      "file": "textures/container_teal.png",
+      "width": 256,
+      "height": 256,
+      "mode": "RGB",
+      "bytes": 70193,
+      "sha256": "dcddf5a495f31db70278f32c0385309faccf7b7cc7ff17d1226c863b6d12c47b"
+    },
+    {
+      "file": "textures/hazard_stripes.png",
+      "width": 256,
+      "height": 256,
+      "mode": "RGB",
+      "bytes": 83978,
+      "sha256": "8b188abc2a695ee03ca1c6754873ff71ad92b4b05b38e0e7a9961aa538bd0da8"
+    },
+    {
+      "file": "textures/metal_offwhite.png",
+      "width": 512,
+      "height": 512,
+      "mode": "RGB",
+      "bytes": 291602,
+      "sha256": "e288122a758fff07b9892e5c96a15ccd7edfe0d722cc61cfe811f55f85ea7a59"
+    },
+    {
+      "file": "textures/metal_steel.png",
+      "width": 512,
+      "height": 512,
+      "mode": "RGB",
+      "bytes": 282455,
+      "sha256": "667571e6f3cf44356267b08aac4286d05442f5e46275ca9e87b5d3b79102bb8b"
+    },
+    {
+      "file": "textures/paint_navy.png",
+      "width": 512,
+      "height": 512,
+      "mode": "RGB",
+      "bytes": 267342,
+      "sha256": "fa25dd7e9ca262196ce7d94cbffa9d53d668f5f0ead1acd30d14d79c095c34b2"
+    },
+    {
+      "file": "textures/paint_olive.png",
+      "width": 512,
+      "height": 512,
+      "mode": "RGB",
+      "bytes": 277975,
+      "sha256": "dccb5919d3539981da1d26796313a510109a4688f60e897f21d29cfb7ee04dac"
+    },
+    {
+      "file": "textures/paint_orange.png",
+      "width": 512,
+      "height": 512,
+      "mode": "RGB",
+      "bytes": 293073,
+      "sha256": "3f1833f0d8b9da5cd9dac607d08c7451544232066c56b8d8972c0c478c7307a9"
+    },
+    {
+      "file": "textures/plaster_cream.png",
+      "width": 512,
+      "height": 512,
+      "mode": "RGB",
+      "bytes": 470522,
+      "sha256": "345db474c0163d06fc11b147d72dc0364343c452b576a1b70c7eadc5bdc8b2b1"
+    },
+    {
+      "file": "textures/plaster_mint.png",
+      "width": 512,
+      "height": 512,
+      "mode": "RGB",
+      "bytes": 443735,
+      "sha256": "a06c8da1e0245020ee7a3897535e8bf36bce25abd17dda0606948c73ce0e2816"
+    },
+    {
+      "file": "textures/plaster_peach.png",
+      "width": 512,
+      "height": 512,
+      "mode": "RGB",
+      "bytes": 436583,
+      "sha256": "61613880c634f057be91e63100b4d05e6edc5edeb1c18a08ffc6df7fecb04f15"
+    },
+    {
+      "file": "textures/roof_slate.png",
+      "width": 512,
+      "height": 512,
+      "mode": "RGB",
+      "bytes": 349366,
+      "sha256": "2f03e03ee90f1018077a630e727b023e144ff042f310ab82c84bbf2193fd2fcd"
+    },
+    {
+      "file": "textures/roof_terracotta.png",
+      "width": 512,
+      "height": 512,
+      "mode": "RGB",
+      "bytes": 234896,
+      "sha256": "d3a8850b8578d83cd81d76f8a83f31faa89906c03d8328c9819a4b576589c481"
+    },
+    {
+      "file": "textures/stone_masonry.png",
+      "width": 512,
+      "height": 512,
+      "mode": "RGB",
+      "bytes": 293246,
+      "sha256": "e8b7d0c9438e312b0492cbd1c8022edca8f7fe6a007aeb0493a4baaa6a133488"
+    },
+    {
+      "file": "textures/terrain_albedo.png",
+      "width": 1600,
+      "height": 2000,
+      "mode": "RGB",
+      "bytes": 744576,
+      "sha256": "ea33c2f1ddbdeb425a9af539810b9f469aea43897810e03d7a61f5b9d3a7f1a3"
+    },
+    {
+      "file": "textures/wood_planks.png",
+      "width": 512,
+      "height": 512,
+      "mode": "RGB",
+      "bytes": 201321,
+      "sha256": "dd18e0adde1282e455b3ae92067f957e68f9326ce828e66cdebaf85c0ca8de70"
+    }
+  ],
+  "textureSummary": {
+    "count": 22,
+    "bytes": 6599733,
+    "maxWidth": 1600,
+    "maxHeight": 2000,
+    "terrainSize": [
+      1600,
+      2000
+    ],
+    "tilingDetails": "512×512（少量 256）",
+    "format": "全部原创程序化 PNG，glTF PBR baseColorTexture；粗糙度、金属度、自发光为 Principled BSDF 标量因子，未烘焙法线贴图。",
+    "embeddedInMainGLB": 22,
+    "allImagesEmbedded": true,
+    "note": "GLB 内嵌全部使用的 22 张原始 PNG；gltf/textures 为拆分版副本。"
+  },
+  "materials": {
+    "count": 41,
+    "pbr": "glTF metallic-roughness PBR，由 Blender Principled BSDF 导出",
+    "alpha": "全部不透明，无透明混合海水",
+    "extensionsUsed": [
+      "KHR_materials_emissive_strength"
+    ],
+    "names": [
+      "MAT_Asphalt",
+      "MAT_AwningRed",
+      "MAT_AwningTeal",
+      "MAT_BeaconGreen",
+      "MAT_BeaconRed",
+      "MAT_CoastalBasalt",
+      "MAT_Concrete",
+      "MAT_ConcreteLight",
+      "MAT_ContainerNavy",
+      "MAT_ContainerOchre",
+      "MAT_ContainerRust",
+      "MAT_ContainerTeal",
+      "MAT_Copper",
+      "MAT_FoliageDark",
+      "MAT_FoliageLight",
+      "MAT_FoliageMid",
+      "MAT_GlassDark",
+      "MAT_Hazard",
+      "MAT_LampWarm",
+      "MAT_LighthouseLens",
+      "MAT_MarkingWhite",
+      "MAT_MarkingYellow",
+      "MAT_MetalWhite",
+      "MAT_Navy",
+      "MAT_Olive",
+      "MAT_PaintOrange",
+      "MAT_PlasterCream",
+      "MAT_PlasterMint",
+      "MAT_PlasterPeach",
+      "MAT_RailWhite",
+      "MAT_RedPaint",
+      "MAT_RoofSlate",
+      "MAT_RoofTerracotta",
+      "MAT_RubberDark",
+      "MAT_Rust",
+      "MAT_ShoreRock",
+      "MAT_SolarBlue",
+      "MAT_Steel",
+      "MAT_Stone",
+      "MAT_Terrain",
+      "MAT_Trunk",
+      "MAT_TyreBlack",
+      "MAT_Wood"
+    ]
+  },
+  "previews": [
+    {
+      "file": "previews/00_preview_contact_sheet.jpg",
+      "title": "标注版联系表",
+      "width": 2400,
+      "height": 1450,
+      "bytes": 410843,
+      "sha256": "3530dfd94f5d35ad1e01232778158487407fb7c9e9e87c003df23143d61bbe15"
+    },
+    {
+      "file": "previews/01_top_overview.png",
+      "title": "顶视正交总览",
+      "width": 1600,
+      "height": 1600,
+      "bytes": 2360238,
+      "sha256": "cdf7c44961db36fc2a5c9b699809ce78e6a76b6cfa83315ede84cd76ed27bffd"
+    },
+    {
+      "file": "previews/02_flight_bay_approach.png",
+      "title": "从东南海上中空接近，整座月牙岛与内湾",
+      "width": 1760,
+      "height": 990,
+      "bytes": 1405146,
+      "sha256": "0b84bf281287f6d999ccf5ca9d507f3e1588c923950d1500d23714ff68c97093"
+    },
+    {
+      "file": "previews/03_flight_runway_departure.png",
+      "title": "月弧航空基地跑道、机堡与塔台起飞方向",
+      "width": 1760,
+      "height": 990,
+      "bytes": 1233246,
+      "sha256": "e2995347bb221116884baf6b75828900110c2e0b351bd2cb2cd684ed707ffe46"
+    },
+    {
+      "file": "previews/04_flight_harbor_low.png",
+      "title": "低空飞入月港内湾，集装箱港、南防波堤与南部山脊",
+      "width": 1760,
+      "height": 990,
+      "bytes": 1338187,
+      "sha256": "9ee8fef5711cbc85b814f9e0f8c5c1a6c42c1918fb548c24feded5ebf29805f0"
+    },
+    {
+      "file": "previews/05_town_harbor_closeup.png",
+      "title": "月港镇、月港会馆、仓库群、集装箱堆场与岸桥近景",
+      "width": 1760,
+      "height": 990,
+      "bytes": 1683707,
+      "sha256": "7f52f875149c8e88cedf107437b5121b15544147a7b62ebc2d63cb2776e61376"
+    },
+    {
+      "file": "previews/06_bay_interior_to_south_ridge.png",
+      "title": "湾内低空望向南岸村落、沙滩与风岭",
+      "width": 1760,
+      "height": 990,
+      "bytes": 1175237,
+      "sha256": "5e44f492f68f2e3e4f58af9952ef6a118423a855ffb5aa8ac8bf01e5e2169ed9"
+    },
+    {
+      "file": "previews/07_ciws_type_a_detail.png",
+      "title": "隼眼七管转管近防炮摄影棚细节",
+      "width": 1600,
+      "height": 1000,
+      "bytes": 1193110,
+      "sha256": "bb7feab2b6b8c1dcf326db4a42048264ad1fb3341b776cc370d94c4ac7d629d7"
+    },
+    {
+      "file": "previews/08_ciws_type_b_detail.png",
+      "title": "穹垒双联六管要塞近防炮摄影棚细节",
+      "width": 1600,
+      "height": 1000,
+      "bytes": 1167984,
+      "sha256": "98018ac8a9ec7c8d07e0536b6dcdf593bb64afb8fe4721d32c4003f36f77fa09"
+    },
+    {
+      "file": "previews/09_lighthouse_and_east_isles.png",
+      "title": "灯塔礁与归航灯塔近景",
+      "width": 1760,
+      "height": 990,
+      "bytes": 1175136,
+      "sha256": "2138197b8a3ea18794de6df9f64d72320af1c39be4e9eace65934ca97a919177"
+    },
+    {
+      "file": "previews/10_west_ridges_dusk.png",
+      "title": "西侧山脊暮色，雷达站、会馆、港口与海滨小镇",
+      "width": 1760,
+      "height": 990,
+      "bytes": 1226495,
+      "sha256": "14e44a7387f0c789501c69a0e38a0e47cbf0098b7519429021809d8a4704c5d7"
+    },
+    {
+      "file": "previews/11_sea_forts_closeup.png",
+      "title": "海垒一号炮台与B锚地航标近景",
+      "width": 1760,
+      "height": 990,
+      "bytes": 1193778,
+      "sha256": "b5f2b2228c6cc0ca60e9c9b5d7476b6c0fe269c55e7a22d6cec834dfe471a806"
+    }
+  ],
+  "rawPreviewSources": [
+    {
+      "file": "previews/raw/01_top_overview.png",
+      "width": 1600,
+      "height": 1600,
+      "bytes": 2695288,
+      "sha256": "1360c532d39829ffbf33e90fac6b477894ff294365dca2dae4b2a223002dd527"
+    },
+    {
+      "file": "previews/raw/02_flight_bay_approach.png",
+      "width": 1760,
+      "height": 990,
+      "bytes": 1640395,
+      "sha256": "d2d4ff00af7848a01c6524c4ce56b212c91f23769ac4f5411f76c28c3e68d1be"
+    },
+    {
+      "file": "previews/raw/03_flight_runway_departure.png",
+      "width": 1760,
+      "height": 990,
+      "bytes": 1476988,
+      "sha256": "a07ef3bfd0b5355f817961f621f31d81df912ebc0657d361b08bf346483ca54a"
+    },
+    {
+      "file": "previews/raw/04_flight_harbor_low.png",
+      "width": 1760,
+      "height": 990,
+      "bytes": 1581325,
+      "sha256": "9bee038b9aad593901fa03b74e985ebedee71941b7a644b1ef74451cb731fec8"
+    },
+    {
+      "file": "previews/raw/05_town_harbor_closeup.png",
+      "width": 1760,
+      "height": 990,
+      "bytes": 1931493,
+      "sha256": "b3447ecf0b8835ce5118a1cab9bef10a91bbb1b60e6a1b25ad84131a539b5d22"
+    },
+    {
+      "file": "previews/raw/06_bay_interior_to_south_ridge.png",
+      "width": 1760,
+      "height": 990,
+      "bytes": 1430194,
+      "sha256": "36c45db99560820b95b25d5998bb2cd0b934015a453cc946ca84d1fb23677ed0"
+    },
+    {
+      "file": "previews/raw/07_ciws_type_a_detail.png",
+      "width": 1600,
+      "height": 1000,
+      "bytes": 1413657,
+      "sha256": "10a9a0df2479b279bdab708b8cbbfbdb2869420f86b11bdb303c409278e43b55"
+    },
+    {
+      "file": "previews/raw/08_ciws_type_b_detail.png",
+      "width": 1600,
+      "height": 1000,
+      "bytes": 1388664,
+      "sha256": "2d4f4e80ff97abd7efe700110ef2f5cb3018e02b6f708cf8fd26530f802fa0bc"
+    },
+    {
+      "file": "previews/raw/09_lighthouse_and_east_isles.png",
+      "width": 1760,
+      "height": 990,
+      "bytes": 1425993,
+      "sha256": "5dcfb18dfb96e6eb8ba787bbc2493e52999e51aad726a592c8ad1415bbfb52ef"
+    },
+    {
+      "file": "previews/raw/10_west_ridges_dusk.png",
+      "width": 1760,
+      "height": 990,
+      "bytes": 1480674,
+      "sha256": "61e680d498049f8956233a74070be26017d4adb0aaaf40dca862ed93aefd5668"
+    },
+    {
+      "file": "previews/raw/11_sea_forts_closeup.png",
+      "width": 1760,
+      "height": 990,
+      "bytes": 1440408,
+      "sha256": "b5a09490adf2f6f4228ccffe9b4fe5f99b194e5328c815fd43f0d0eac8d976cf"
+    }
+  ],
+  "source": {
+    "blend": "bay_crescent.blend",
+    "blendNote": "含打包贴图、可编辑网格与分层集合；80_相机与灯光、99_预览水面_不导出为预览辅助，不属于运行时资产。",
+    "scripts": [
+      "source/bay_common.py",
+      "source/bay_generate_textures.py",
+      "source/bay_build_blend.py",
+      "source/bay_render_previews.py",
+      "source/bay_annotate_previews.py",
+      "source/bay_finalize_manifest.py"
+    ],
+    "runtimePathToken": "/preview"
+  },
+  "water": {
+    "runtimeAssetIncluded": false,
+    "note": "GLB/glTF 不含整片海水或预览平面。预览水面只是带原创波纹纹理的 Blender PBR 代理；游戏运行时继续复用原版 World 的 _buildSea/_buildSky/_buildLights 和海水着色、波浪、反射、雾、昼夜。",
+    "seaLevel": 0.0
+  },
+  "integration": {
+    "status": "ready_for_lead_review_not_connected_to_game",
+    "suggestedTheaterKey": "bay",
+    "suggestedStartGameArgument": "bay",
+    "registrationName": "bay",
+    "assetDirectory": "assets/models/bay/",
+    "doNotChangeThisRound": [
+      "未改 src/05-world.js 及其他游戏JS",
+      "未改房间/权威判定/近防炮战斗逻辑",
+      "未改现有海岸线地图或将其下线",
+      "未改排行榜/联机协议"
+    ],
+    "leadChecklist": [
+      "确认合法性与资产体量后，决定是否在 World 中注册 theater 'bay' 加载本 GLB/heightmap",
+      "按本 manifest 的 spawnSuggested、supplyZones、playableAirspace 替换/扩展当前硬编码塔位（仅代码侧任务）",
+      "海水继续原版；不要把预览代理贴图或平面导出到运行时",
+      "若在游戏中使用本模型自带四座静态 CIWS 节点，请勿在完全相同位置再叠加一套可见代理；游戏业务对象另建",
+      "运行 groundHeightAt 用 heightmap_16bit.png 解码并注意双线性边界与海面0",
+      "在 file://、手机 WebView 与 Toy 上传实测 GLB 或拆分 glTF 的加载和后缀支持"
+    ]
+  },
+  "knownLimitations": [
+    "仅建模与预览，未接入游戏，未载入实际 Three.js r149 前端实测，未知实际 draw call 合并、内存、帧率与平台上传后缀表现。",
+    "没有实现骨骼、旋转炮塔动画或可动部件层级；CIWS A/B 是完整静置网格，原点在底部回转轴，可用根节点整体 yaw；俯仰角与局部枢轴写在 manifest 供后续绑定时参考，未做独立节点绑定。",
+    "地形采用约 53.57m 等距网格和裁边，远景纹理相对柔和；从贴脸地面视角看植被为低模几何，水域边缘阴影受预览代理光照影响，不等同最终游戏实机渲染。",
+    "海垒两座固定海上炮台与灯塔礁、其他礁岛是静态装饰/基座本体，没有额外碰撞体；游戏碰撞/命中仍须由 lead 按 heightmap 或包围体定义。",
+    "GLB 材质仅 baseColorTexture + 标量 metallic/roughness/emissive；无单独法线贴图、AO、金属粗糙度打包贴图，未做 Draco 压缩。材质含 KHR_materials_emissive_strength 拓展，目标加载器是否支持该拓展未在本机实测。",
+    "B 舰队舰船未烘入 GLB；预览仅展示锚地浮标、海垒炮台与灯塔礁。原版舰船/战斗判定应由 lead 接入。",
+    "未替换或改坏原版海面、天空、座舱、HUD、音频；游戏版本未升级。"
+  ],
+  "files": {
+    "bay_crescent.blend": {
+      "bytes": 13885722,
+      "sha256": "bcd55100879d195c67e7c59002d43de0be03d072fd47ea4cbb6cbc3c5e34fdc3"
+    },
+    "bay_world.glb": {
+      "bytes": 27701652,
+      "sha256": "7d243cc232de1ccafe108ec992c4b6a666cb9b6f00f0a8f6469995a8b4a362cc"
+    },
+    "bay_world_lod.glb": {
+      "bytes": 9780128,
+      "sha256": "64d7da1266fba4cfedba2e9721893cf7ced88c15df132d45392d10c695af564c"
+    },
+    "heightmap_16bit.png": {
+      "bytes": 77440,
+      "sha256": "411afe1aab933ca11a8258670492c19466cad5d3c7f473c9643e7bb324fb7224"
+    },
+    "heightmap_16bit.bin": {
+      "bytes": 503778,
+      "sha256": "7df6d5f30000a1b89495d43eea5ef171009a15abe1edc1941b205b93cb300e19"
+    },
+    "ciws/ciws_type_a.glb": {
+      "bytes": 2225224,
+      "sha256": "3ff04b7d19f85143c2d630f6866ee28e35dd28c849243f4021cb20b7abd2fc1d"
+    },
+    "ciws/ciws_type_b.glb": {
+      "bytes": 1975668,
+      "sha256": "e289bd562e4f6ab29723b092645dc6763b895a882f985882d3b09131dadb8a76"
+    },
+    "gltf/bay_world.gltf": {
+      "bytes": 212496,
+      "sha256": "d1e5cdc56574447db91593d0e4a783437ca81aaa50fc509a20bfa3259c9a1253"
+    },
+    "gltf/bay_world.bin": {
+      "bytes": 20945564,
+      "sha256": "f2613c10b576fc66c0d9ee80b0e4999cbf1ace64616ea0ca80493b3fbebd39d0"
+    },
+    "textures/asphalt.png": {
+      "bytes": 536977,
+      "sha256": "f5f800afbd802f36de2208b00fdf284847e8d5c7c3d37136cee1108e2c185cdd"
+    },
+    "textures/coastal_basalt.png": {
+      "bytes": 424406,
+      "sha256": "cc0ff2bdba2a571565ff459a40ede78d7c018bb3e7f38a2e1badb8e9dd497ead"
+    },
+    "textures/concrete_light.png": {
+      "bytes": 377862,
+      "sha256": "6db2031534f8b38d573f41a45709b5d8c26a6b99a15a8a4380d1959bbeccc731"
+    },
+    "textures/concrete_weathered.png": {
+      "bytes": 306382,
+      "sha256": "1547e7de9a8d0e2c176d83f424d54226214f775dbe826f163f8ab1c1907d1111"
+    },
+    "textures/container_navy.png": {
+      "bytes": 65850,
+      "sha256": "b28a7d66dea944a85d4a67879b5247cb277f5bbf533420dac7988d6b42db9787"
+    },
+    "textures/container_ochre.png": {
+      "bytes": 77133,
+      "sha256": "bf64c2228a7398084a13fba204031bcda432bf1ff47e2dbdf3fd06a4ffde7364"
+    },
+    "textures/container_rust.png": {
+      "bytes": 70260,
+      "sha256": "ae02c0e59f52498b25c4804227964f17608dec57dcb7ffb3f132b5a3986908e7"
+    },
+    "textures/container_teal.png": {
+      "bytes": 70193,
+      "sha256": "dcddf5a495f31db70278f32c0385309faccf7b7cc7ff17d1226c863b6d12c47b"
+    },
+    "textures/hazard_stripes.png": {
+      "bytes": 83978,
+      "sha256": "8b188abc2a695ee03ca1c6754873ff71ad92b4b05b38e0e7a9961aa538bd0da8"
+    },
+    "textures/metal_offwhite.png": {
+      "bytes": 291602,
+      "sha256": "e288122a758fff07b9892e5c96a15ccd7edfe0d722cc61cfe811f55f85ea7a59"
+    },
+    "textures/metal_steel.png": {
+      "bytes": 282455,
+      "sha256": "667571e6f3cf44356267b08aac4286d05442f5e46275ca9e87b5d3b79102bb8b"
+    },
+    "textures/paint_navy.png": {
+      "bytes": 267342,
+      "sha256": "fa25dd7e9ca262196ce7d94cbffa9d53d668f5f0ead1acd30d14d79c095c34b2"
+    },
+    "textures/paint_olive.png": {
+      "bytes": 277975,
+      "sha256": "dccb5919d3539981da1d26796313a510109a4688f60e897f21d29cfb7ee04dac"
+    },
+    "textures/paint_orange.png": {
+      "bytes": 293073,
+      "sha256": "3f1833f0d8b9da5cd9dac607d08c7451544232066c56b8d8972c0c478c7307a9"
+    },
+    "textures/plaster_cream.png": {
+      "bytes": 470522,
+      "sha256": "345db474c0163d06fc11b147d72dc0364343c452b576a1b70c7eadc5bdc8b2b1"
+    },
+    "textures/plaster_mint.png": {
+      "bytes": 443735,
+      "sha256": "a06c8da1e0245020ee7a3897535e8bf36bce25abd17dda0606948c73ce0e2816"
+    },
+    "textures/plaster_peach.png": {
+      "bytes": 436583,
+      "sha256": "61613880c634f057be91e63100b4d05e6edc5edeb1c18a08ffc6df7fecb04f15"
+    },
+    "textures/roof_slate.png": {
+      "bytes": 349366,
+      "sha256": "2f03e03ee90f1018077a630e727b023e144ff042f310ab82c84bbf2193fd2fcd"
+    },
+    "textures/roof_terracotta.png": {
+      "bytes": 234896,
+      "sha256": "d3a8850b8578d83cd81d76f8a83f31faa89906c03d8328c9819a4b576589c481"
+    },
+    "textures/stone_masonry.png": {
+      "bytes": 293246,
+      "sha256": "e8b7d0c9438e312b0492cbd1c8022edca8f7fe6a007aeb0493a4baaa6a133488"
+    },
+    "textures/terrain_albedo.png": {
+      "bytes": 744576,
+      "sha256": "ea33c2f1ddbdeb425a9af539810b9f469aea43897810e03d7a61f5b9d3a7f1a3"
+    },
+    "textures/wood_planks.png": {
+      "bytes": 201321,
+      "sha256": "dd18e0adde1282e455b3ae92067f957e68f9326ce828e66cdebaf85c0ca8de70"
+    },
+    "gltf/textures/asphalt.png": {
+      "bytes": 536977,
+      "sha256": "f5f800afbd802f36de2208b00fdf284847e8d5c7c3d37136cee1108e2c185cdd"
+    },
+    "gltf/textures/coastal_basalt.png": {
+      "bytes": 424406,
+      "sha256": "cc0ff2bdba2a571565ff459a40ede78d7c018bb3e7f38a2e1badb8e9dd497ead"
+    },
+    "gltf/textures/concrete_light.png": {
+      "bytes": 377862,
+      "sha256": "6db2031534f8b38d573f41a45709b5d8c26a6b99a15a8a4380d1959bbeccc731"
+    },
+    "gltf/textures/concrete_weathered.png": {
+      "bytes": 306382,
+      "sha256": "1547e7de9a8d0e2c176d83f424d54226214f775dbe826f163f8ab1c1907d1111"
+    },
+    "gltf/textures/container_navy.png": {
+      "bytes": 65850,
+      "sha256": "b28a7d66dea944a85d4a67879b5247cb277f5bbf533420dac7988d6b42db9787"
+    },
+    "gltf/textures/container_ochre.png": {
+      "bytes": 77133,
+      "sha256": "bf64c2228a7398084a13fba204031bcda432bf1ff47e2dbdf3fd06a4ffde7364"
+    },
+    "gltf/textures/container_rust.png": {
+      "bytes": 70260,
+      "sha256": "ae02c0e59f52498b25c4804227964f17608dec57dcb7ffb3f132b5a3986908e7"
+    },
+    "gltf/textures/container_teal.png": {
+      "bytes": 70193,
+      "sha256": "dcddf5a495f31db70278f32c0385309faccf7b7cc7ff17d1226c863b6d12c47b"
+    },
+    "gltf/textures/hazard_stripes.png": {
+      "bytes": 83978,
+      "sha256": "8b188abc2a695ee03ca1c6754873ff71ad92b4b05b38e0e7a9961aa538bd0da8"
+    },
+    "gltf/textures/metal_offwhite.png": {
+      "bytes": 291602,
+      "sha256": "e288122a758fff07b9892e5c96a15ccd7edfe0d722cc61cfe811f55f85ea7a59"
+    },
+    "gltf/textures/metal_steel.png": {
+      "bytes": 282455,
+      "sha256": "667571e6f3cf44356267b08aac4286d05442f5e46275ca9e87b5d3b79102bb8b"
+    },
+    "gltf/textures/paint_navy.png": {
+      "bytes": 267342,
+      "sha256": "fa25dd7e9ca262196ce7d94cbffa9d53d668f5f0ead1acd30d14d79c095c34b2"
+    },
+    "gltf/textures/paint_olive.png": {
+      "bytes": 277975,
+      "sha256": "dccb5919d3539981da1d26796313a510109a4688f60e897f21d29cfb7ee04dac"
+    },
+    "gltf/textures/paint_orange.png": {
+      "bytes": 293073,
+      "sha256": "3f1833f0d8b9da5cd9dac607d08c7451544232066c56b8d8972c0c478c7307a9"
+    },
+    "gltf/textures/plaster_cream.png": {
+      "bytes": 470522,
+      "sha256": "345db474c0163d06fc11b147d72dc0364343c452b576a1b70c7eadc5bdc8b2b1"
+    },
+    "gltf/textures/plaster_mint.png": {
+      "bytes": 443735,
+      "sha256": "a06c8da1e0245020ee7a3897535e8bf36bce25abd17dda0606948c73ce0e2816"
+    },
+    "gltf/textures/plaster_peach.png": {
+      "bytes": 436583,
+      "sha256": "61613880c634f057be91e63100b4d05e6edc5edeb1c18a08ffc6df7fecb04f15"
+    },
+    "gltf/textures/roof_slate.png": {
+      "bytes": 349366,
+      "sha256": "2f03e03ee90f1018077a630e727b023e144ff042f310ab82c84bbf2193fd2fcd"
+    },
+    "gltf/textures/roof_terracotta.png": {
+      "bytes": 234896,
+      "sha256": "d3a8850b8578d83cd81d76f8a83f31faa89906c03d8328c9819a4b576589c481"
+    },
+    "gltf/textures/stone_masonry.png": {
+      "bytes": 293246,
+      "sha256": "e8b7d0c9438e312b0492cbd1c8022edca8f7fe6a007aeb0493a4baaa6a133488"
+    },
+    "gltf/textures/terrain_albedo.png": {
+      "bytes": 744576,
+      "sha256": "ea33c2f1ddbdeb425a9af539810b9f469aea43897810e03d7a61f5b9d3a7f1a3"
+    },
+    "gltf/textures/wood_planks.png": {
+      "bytes": 201321,
+      "sha256": "dd18e0adde1282e455b3ae92067f957e68f9326ce828e66cdebaf85c0ca8de70"
+    }
+  }
+}
