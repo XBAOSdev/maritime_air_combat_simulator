@@ -2917,3 +2917,15 @@ body.mp-battle-on #tcOrder, body.mp-battle-on #orderBar, body.mp-battle-on #kbHi
 
 /* 第 152 轮：倒计时改为无背景无边框的纯白文字加黑色轻阴影 */
 .mp-top-timer { background: none !important; border: none !important; border-radius: 0 !important; padding: 0 !important; color: #ffffff !important; text-shadow: 0 1px 3px rgba(0,0,0,.95), 0 0 2px rgba(0,0,0,.85) !important; letter-spacing: .04em !important; font-weight: 600 !important; }
+
+/* 第 154 轮：联机界面统一到单人模式的暖白文字、黄铜强调与整页版面基线 */
+.mp-menucard, .mp-mid-card, .mp-result-card { font-family: inherit; color: #d6dcd6; }
+.mp-menucard header h2, .mp-mid-card h2, .mp-result-card h1 { font-weight: 600 !important; color: #f0d69f !important; letter-spacing: .14em !important; }
+.mp-menu-sub, .mp-result-sub { color: rgba(213,221,211,.68) !important; letter-spacing: .06em; }
+.mp-menutable th { color: #d9b166; font-weight: 600; letter-spacing: .04em; }
+.mp-menutable td, .mp-menuinfo, .mp-result-note { color: #cfd8cf; }
+.mp-menubtns { gap: 10px; flex-wrap: wrap; justify-content: center; }
+.mp-menubtns .btn, .mp-result-btns .btn, .mp-mid-btns .btn { min-height: 40px; border-radius: 1px; letter-spacing: .04em; }
+.mp-menubtns .btn.primary, .mp-result-btns .btn.primary, .mp-mid-btns .btn.primary { background: #d9b166; color: #111714; border-color: #d9b166; }
+.mp-menucard { width: min(760px, 100%) !important; padding: 26px 32px 24px !important; }
+.mp-result-stats .mp-rrow { padding: 9px 4px; border-bottom: 1px solid rgba(130,150,140,.16); }

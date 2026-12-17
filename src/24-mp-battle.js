@@ -13,7 +13,7 @@
   'use strict';
   var B = {
     active: false, role: '', selfId: 'host', period: 'day',
-    remotes: {}, proxies: {}, sendAcc: 0, seq: 0, hostId: 'host', error: '', menuOpen: false, lats: { host: 0 }, rtt: {}, pingAcc: 0, pingSent: 0, aiSpawned: false, respawning: false, respawnEnd: 0, rev: 0, respawnGrace: 0, remoteRev: {}, supplyArmed: false, supplyWarned: false, killsBy: { host: 0 }, myKills: 0, avatars: {}, names: {}, timeBy: { host: 0 }, myTime: 0, _lastWall: 0, deathsBy: { host: 0 }, myDeaths: 0, scoreBy: { host: 0 }, myScore: 0, _escGuardUntil: 0, matchTime: 0, scoreboard: false, aiRespawnAt: {}, ciws: null, supplyZones: [{ x: -2300, z: -6000 }, { x: 2200, z: 5000 }], supplyRadius: 3600, pidIdentity: {}, records: {}, _idRestored: {}, pidFaction: {}
+    remotes: {}, proxies: {}, sendAcc: 0, seq: 0, hostId: 'host', error: '', menuOpen: false, lats: { host: 0 }, rtt: {}, pingAcc: 0, pingSent: 0, aiSpawned: false, respawning: false, respawnEnd: 0, rev: 0, respawnGrace: 0, remoteRev: {}, supplyArmed: false, supplyWarned: false, killsBy: { host: 0 }, myKills: 0, avatars: {}, names: {}, timeBy: { host: 0 }, myTime: 0, _lastWall: 0, deathsBy: { host: 0 }, myDeaths: 0, scoreBy: { host: 0 }, myScore: 0, _escGuardUntil: 0, matchTime: 0, scoreboard: false, aiRespawnAt: {}, ciws: null, supplyZones: [{ x: -2300, z: -6000 }, { x: 2200, z: 5000 }], supplyRadius: 3600, _ciwsShots: [], _ciwsSeq: 0, _lastCiwsSeq: 0, pidIdentity: {}, records: {}, _idRestored: {}, pidFaction: {}
   };
   function state() { return B; }
   function sec() { return AC.MP && AC.MP.state ? AC.MP.state() : null; }
@@ -219,7 +219,7 @@
       for (var ei = 0; ei < G.enemies.length; ei++) pushNpc(G.enemies[ei]);
       for (var ai = 0; ai < G.allies.length; ai++) pushNpc(G.allies[ai]);
     }
-    var msg = JSON.stringify({ t: 'mps', players: players, npcs: npcs, hostId: 'host', lats: B.lats, killsBy: B.killsBy, avatars: B.avatars, names: B.names, times: B.timeBy, deathsBy: B.deathsBy, scores: B.scoreBy, elapsed: B.matchTime });
+    var msg = JSON.stringify({ t: 'mps', players: players, npcs: npcs, hostId: 'host', lats: B.lats, killsBy: B.killsBy, avatars: B.avatars, names: B.names, times: B.timeBy, deathsBy: B.deathsBy, scores: B.scoreBy, elapsed: B.matchTime, ciws: B._ciwsShots });
     for (var pid in S.links) {
       if (!Object.prototype.hasOwnProperty.call(S.links, pid)) continue;
       var l = S.links[pid];
@@ -243,6 +243,7 @@
       if (m.deathsBy) { B.deathsBy = m.deathsBy; if (m.deathsBy[B.selfId] != null) B.myDeaths = m.deathsBy[B.selfId]; }
       if (m.scores) { B.scoreBy = m.scores; if (m.scores[B.selfId] != null) B.myScore = m.scores[B.selfId]; }
       if (m.elapsed != null) B.matchTime = Number(m.elapsed) || 0;
+      if (m.ciws) spawnGuestCiwsTracers(m.ciws);
       var ownA = m.players[B.selfId];
       if (ownA && AC.Player && Date.now() >= (B.respawnGrace || 0)) {
         var hp = Number(ownA[8]) || 0, aliveNet = !!ownA[9];
@@ -319,6 +320,21 @@
     if (AC.MP && AC.MP.leaveRoom) { try { AC.MP.leaveRoom(msg || ''); } catch (e2) {} }
     if (msg && AC.MP && AC.MP.toast) AC.MP.toast(msg);
     void was;
+  }
+
+  /* 第 153 轮：把房主近防炮最近发射的曳光弹以极短寿命 Line 同步到访客画面。 */
+  function spawnGuestCiwsTracers(shots) {
+    if (!Array.isArray(shots) || !THREE || !AC.Game || !AC.Game.scene) return;
+    for (var i = 0; i < shots.length; i++) {
+      var s = shots[i]; if (!s || s.id <= (B._lastCiwsSeq || 0)) continue; B._lastCiwsSeq = s.id;
+      try {
+        var len = 1400, g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute([s.x, s.y, s.z, s.x + s.ax * len, s.y + s.ay * len, s.z + s.az * len], 3));
+        var m = new THREE.LineBasicMaterial({ color: 0xffe1a0, transparent: true, opacity: 0.8, depthWrite: false });
+        var line = new THREE.Line(g, m); line.frustumCulled = false; AC.Game.scene.add(line);
+        setTimeout(function () { try { AC.Game.scene.remove(line); g.dispose(); m.dispose(); } catch (e) {} }, 180);
+      } catch (e) {}
+    }
   }
 
   /* 第 151 轮：顶部计时与 PC Tab 积分板、全员结算表。 */
@@ -457,7 +473,7 @@
     var invBtn = document.getElementById('mpMenuInvite'); if (invBtn) invBtn.style.display = B.role === 'host' ? '' : 'none';
   }
   function setupMenuState() {
-    B.menuOpen = false; B.lats = { host: 0 }; B.rtt = {}; B.pingAcc = 0; B.pingSent = 0; B.supplyArmed = false; B.supplyWarned = false; B.killsBy = { host: 0 }; B.myKills = 0; B.spawnPlaced = false; B.avatars = {}; B.names = {}; B.timeBy = { host: 0 }; B.myTime = 0; B._lastWall = 0; B._lastNetHp = null; B.deathsBy = { host: 0 }; B.myDeaths = 0; B.scoreBy = { host: 0 }; B.myScore = 0; B._escGuardUntil = 0; B.matchTime = 0; B.scoreboard = false; B.aiRespawnAt = {}; B.ciws = null; B.pidIdentity = {}; B.records = {}; B._idRestored = {}; B.pidFaction = {};
+    B.menuOpen = false; B.lats = { host: 0 }; B.rtt = {}; B.pingAcc = 0; B.pingSent = 0; B.supplyArmed = false; B.supplyWarned = false; B.killsBy = { host: 0 }; B.myKills = 0; B.spawnPlaced = false; B.avatars = {}; B.names = {}; B.timeBy = { host: 0 }; B.myTime = 0; B._lastWall = 0; B._lastNetHp = null; B.deathsBy = { host: 0 }; B.myDeaths = 0; B.scoreBy = { host: 0 }; B.myScore = 0; B._escGuardUntil = 0; B.matchTime = 0; B.scoreboard = false; B.aiRespawnAt = {}; B.ciws = null; B._ciwsShots = []; B._ciwsSeq = 0; B._lastCiwsSeq = 0; B.pidIdentity = {}; B.records = {}; B._idRestored = {}; B.pidFaction = {};
     ensureMenu(); ensureExtras(); var m = document.getElementById('mpMatchMenu'); if (m) m.classList.add('hidden'); var sb0 = document.getElementById('mpScoreboard'); if (sb0) sb0.classList.add('hidden'); var tm0 = document.getElementById('mpTopTimer'); if (tm0) { tm0.textContent = ''; tm0.style.display = 'block'; }
     var tp = document.getElementById('tcPause'); if (tp && !tp._mpOld) { tp._mpOld = tp.textContent; tp.textContent = '☰ 菜单'; }
   }
@@ -650,6 +666,8 @@
       var ax = best.x + best.vx * lead - c.x, ay = best.y + best.vy * lead - c.y, az = best.z + best.vz * lead - c.z;
       var al = Math.sqrt(ax * ax + ay * ay + az * az) || 1; ax /= al; ay /= al; az /= al;
       try { AC.Projectiles.enemyFire({ x: c.x, y: c.y, z: c.z }, { x: ax, y: ay, z: az }, AGUN, { owner: c.team === hostTeam ? 'ally' : 'enemy' }); } catch (e) {}
+      B._ciwsShots.push({ id: ++B._ciwsSeq, x: c.x, y: c.y, z: c.z, ax: ax, ay: ay, az: az }); if (B._ciwsShots.length > 8) B._ciwsShots.shift();
+      try { if (AC.Audio && AC.Audio.ciwsPass) AC.Audio.ciwsPass(Math.sqrt(bestD), 0); } catch (e2) {}
       c.cd = 0.20 + Math.random() * 0.05;
     }
   }

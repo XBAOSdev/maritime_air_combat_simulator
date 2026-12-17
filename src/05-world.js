@@ -1986,12 +1986,41 @@
       /* 第 151 轮：程序化地表贴图。草地/沙地/丘陵用同一张高频噪声亮度图与原顶点色相乘，
          从空中看不再是没有细节的纯色塑料面；农田用条纹作物贴图，墙面和远景楼房用窗格贴图。 */
       const mkTex = function (cw, ch, draw) { const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; const g = cv.getContext('2d'); draw(g, cw, ch); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace; return t; };
-      const groundTex = mkTex(512, 512, function (g, cw, ch) {
-        g.fillStyle = '#e3e5dc'; g.fillRect(0, 0, cw, ch);
-        let sd = 7391; const rr = function () { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
-        for (let i = 0; i < 14000; i++) { const x = rr() * cw, y = rr() * ch, r = 1 + rr() * 7, v = 185 + Math.floor(rr() * 70); g.fillStyle = 'rgba(' + v + ',' + v + ',' + (v - 8) + ',' + (0.10 + rr() * 0.20) + ')'; g.beginPath(); g.ellipse(x, y, r, r * (0.35 + rr() * 0.7), rr() * 3.14, 0, 6.283); g.fill(); }
-        for (let i = 0; i < 120; i++) { g.strokeStyle = 'rgba(160,172,150,0.12)'; g.lineWidth = 1 + rr() * 2; g.beginPath(); const x = rr() * cw, y = rr() * ch; g.moveTo(x, y); g.lineTo(x + (rr() - 0.5) * 90, y + (rr() - 0.5) * 90); g.stroke(); }
+      /* 第 153 轮：Splat Map 地表合成贴图。按纬度 t 与高度/坡度噪声混合湿沙、干沙、草地、泥土与高处岩石，
+         直接作为陆地主材质颜色，不再依赖单色顶点色。 */
+      const groundTex = mkTex(1024, 512, function (g, cw, ch) {
+        const img = g.createImageData(cw, ch), data = img.data;
+        for (let py = 0; py < ch; py++) {
+          const t = 1 - (py + 0.5) / ch;   /* v=0 在海岸，canvas y 反向 */
+          for (let px = 0; px < cw; px++) {
+            const x = X0 + (px + 0.5) / cw * (X1 - X0);
+            const y = landH(x, t);
+            const n1 = 0.5 + 0.5 * Math.sin(x / 1750 + t * 23) * Math.sin(t * 63 + x / 2800);
+            const n2 = 0.5 + 0.5 * Math.sin(x / 620 - t * 47) * Math.sin(t * 141 + x / 970);
+            const n3 = 0.5 + 0.5 * Math.sin(x / 3300 + 1.7) * Math.sin(t * 19 + 2.3);
+            let r, gg, b;
+            if (t < 0.006) { const w0 = Math.max(0, t / 0.006); r = 0.52 + 0.20 * w0; gg = 0.48 + 0.16 * w0; b = 0.35 + 0.10 * w0; }
+            else if (t < 0.022) { const w0 = (t - 0.006) / 0.016; r = 0.72 + 0.10 * n2 + 0.05 * w0; gg = 0.64 + 0.10 * n2 + 0.04 * w0; b = 0.45 + 0.08 * n2; }
+            else {
+              /* 草地底色随噪声在青绿、黄绿、深绿之间变化 */
+              let gv = 0.58 + 0.22 * n1 + 0.12 * n2; let gvTone = 0.24 + 0.18 * n3;
+              r = 0.16 + 0.10 * gv + 0.10 * (1 - gv); gg = 0.31 + 0.22 * gv; b = 0.12 + 0.08 * gvTone;
+              /* 远处高地混入岩石色 */
+              const rock = Math.max(0, Math.min(1, (y - 280) / 420)) * (0.35 + 0.25 * n2);
+              r = r * (1 - rock) + (0.42 + 0.08 * n2) * rock; gg = gg * (1 - rock) + (0.43 + 0.07 * n2) * rock; b = b * (1 - rock) + (0.36 + 0.06 * n2) * rock;
+              /* 近海草地混入少量沙/泥土斑块 */
+              const dust = Math.max(0, 0.20 - t * 3.5) * (0.4 + 0.6 * n2);
+              r = r * (1 - dust) + 0.56 * dust; gg = gg * (1 - dust) + 0.52 * dust; b = b * (1 - dust) + 0.32 * dust;
+              const mixBeach = Math.max(0, 1 - (t - 0.022) / 0.012);
+              r = r * (1 - mixBeach) + 0.74 * mixBeach; gg = gg * (1 - mixBeach) + 0.67 * mixBeach; b = b * (1 - mixBeach) + 0.48 * mixBeach;
+            }
+            const grain = 0.92 + 0.13 * ((px * 37 + py * 17) % 13) / 13;
+            const k = (py * cw + px) * 4; data[k] = Math.min(255, r * 255 * grain); data[k + 1] = Math.min(255, gg * 255 * grain); data[k + 2] = Math.min(255, b * 255 * grain); data[k + 3] = 255;
+          }
+        }
+        g.putImageData(img, 0, 0);
       });
+      groundTex.wrapS = groundTex.wrapT = THREE.ClampToEdgeWrapping;
       const cropTex = mkTex(128, 128, function (g, cw, ch) {
         g.fillStyle = '#e1e2c7'; g.fillRect(0, 0, cw, ch);
         for (let x = -ch; x < cw + ch; x += 10) { g.fillStyle = ((x / 10) & 1) ? 'rgba(120,132,88,.42)' : 'rgba(245,240,190,.35)'; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 5, 0); g.lineTo(x + 5 + ch, ch); g.lineTo(x + ch, ch); g.closePath(); g.fill(); }
@@ -2014,7 +2043,7 @@
           const z = coastZ(x) - t * DEPTH;
           const y = landH(x, t);
           pos.push(x, y, z);
-          uv.push(x / 1450, z / 1450);
+          uv.push(i / NX, j / NT);
           let r, g, b;
           if (t < 0.018) { r = 0.78; g = 0.69; b = 0.50; }
           else { const v = 0.5 + 0.5 * Math.sin(x / 1700 + t * 19); const hfac = Math.min(1, y / 520); r = 0.16 + 0.17 * v + 0.14 * hfac; g = 0.30 + 0.15 * v - 0.06 * hfac; b = 0.13 + 0.09 * v - 0.04 * hfac; }
@@ -2033,20 +2062,34 @@
       const maxAniso = (this.renderer && this.renderer.capabilities) ? this.renderer.capabilities.getMaxAnisotropy() : 1;
       groundTex.anisotropy = maxAniso; cropTex.anisotropy = maxAniso; facadeTex.anisotropy = maxAniso; towerTex.anisotropy = maxAniso;
       this._coastGroundTex = groundTex; this._coastCropTex = cropTex; this._coastFacadeTex = facadeTex; this._coastTowerTex = towerTex;
-      const landMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: groundTex, side: THREE.DoubleSide });
+      const landMat = new THREE.MeshLambertMaterial({ map: groundTex, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
       const land = new THREE.Mesh(geo, landMat); land.frustumCulled = false; group.add(land);
       const addBox = function (gx, gz, w, h, d, color, ry) {
         const gy = hAt(gx, gz);
         const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: color }));
         m.position.set(gx, gy + h / 2 + 2, gz); if (ry) m.rotation.y = ry; group.add(m); return m;
       };
+      /* 第 154 轮：房屋改为 InstancedMesh 批处理。收集墙体/屋顶/烟囱/门廊/阳台实例，每栋保留独立颜色、尺寸与朝向。 */
+      const hWalls = [], hRoofs = [], hChims = [], hPorches = [], hBals = [];
       const addHouse = function (gx, gz, bw, bh, bd, wallColor, roofColor, ry) {
-        const gy = hAt(gx, gz) + 2;
-        const wall = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), new THREE.MeshLambertMaterial({ color: wallColor, map: facadeTex }));
-        wall.position.set(gx, gy + bh / 2, gz); wall.rotation.y = ry || 0; group.add(wall);
-        const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(bw, bd) * 0.78, bh * 0.55, 4), new THREE.MeshLambertMaterial({ color: roofColor }));
-        roof.position.set(gx, gy + bh + bh * 0.27, gz); roof.rotation.y = (ry || 0) + Math.PI / 4; group.add(roof);
+        const gy = hAt(gx, gz) + 2, r0 = ry || 0;
+        hWalls.push({ x: gx, y: gy + bh / 2, z: gz, sx: bw, sy: bh, sz: bd, ry: r0, c: wallColor });
+        hRoofs.push({ x: gx, y: gy + bh + bh * 0.27, z: gz, s: Math.max(bw, bd) * 0.78, sy: bh * 0.55, ry: r0 + Math.PI / 4, c: roofColor });
+        hChims.push({ x: gx + bw * 0.22, y: gy + bh + bh * 0.52, z: gz + bd * 0.12, sx: bw * 0.11, sy: bh * 0.42, sz: bd * 0.11, ry: r0, c: 0x8a5b47 });
+        hPorches.push({ x: gx, y: gy + bh * 0.21, z: gz + bd * 0.57, sx: bw * 0.52, sy: bh * 0.42, sz: bd * 0.22, ry: r0, c: 0xb9ad96 });
+        if (bh > 24) hBals.push({ x: gx, y: gy + bh * 0.62, z: gz + bd * 0.56, sx: bw * 0.72, sy: 2.2, sz: bd * 0.26, ry: r0, c: 0x6d5c4e });
       };
+      const makeHouseInst = function (geo, mat, list, cone) {
+        if (!list.length || !THREE.InstancedMesh) return;
+        const inst = new THREE.InstancedMesh(geo, mat, list.length), d = new THREE.Object3D(), col = new THREE.Color();
+        for (let i = 0; i < list.length; i++) {
+          const it = list[i]; d.position.set(it.x, it.y, it.z); d.rotation.set(0, it.ry || 0, 0);
+          if (cone) d.scale.set(it.s, it.sy, it.s); else d.scale.set(it.sx, it.sy, it.sz);
+          d.updateMatrix(); inst.setMatrixAt(i, d.matrix); col.setHex(it.c || 0xffffff); inst.setColorAt(i, col);
+        }
+        inst.instanceMatrix.needsUpdate = true; if (inst.instanceColor) inst.instanceColor.needsUpdate = true; inst.frustumCulled = false; group.add(inst);
+      };
+
       /* 基地：A 阵营出生点附近的跑道、机库与塔台 */
       addBox(-2300, -6000, 1500, 3, 80, 0x333938, 0.06);
       addBox(-2300, -6000, 1250, 1, 6, 0xb9b6a6, 0.06);
@@ -2062,6 +2105,11 @@
         const rc = roofCols[Math.floor(vr() * roofCols.length)], wc = wallCols[Math.floor(vr() * wallCols.length)];
         for (let k = 0; k < 11; k++) addHouse(bx + (vr() - 0.5) * 560, bz + (vr() - 0.5) * 340, 40 + vr() * 42, 18 + vr() * 16, 34 + vr() * 34, wc, rc, vr() * 6.28);
       }
+      makeHouseInst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff, map: facadeTex }), hWalls, false);
+      makeHouseInst(new THREE.ConeGeometry(1, 1, 4), new THREE.MeshLambertMaterial({ color: 0xffffff }), hRoofs, true);
+      makeHouseInst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), hChims, false);
+      makeHouseInst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), hPorches, false);
+      makeHouseInst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), hBals, false);
       /* 沿海道路：沿原版海岸线曲线生成贴地公路带 */
       const road = function (tf, width, color) {
         const segs = 260, p = [], ix = [];
@@ -2075,12 +2123,18 @@
       };
       road(0.045, 46, 0x4e5453); road(0.085, 26, 0x616563);
       /* 农田色块：让内陆不再是一片纯绿 */
+      const fieldItems = [];
       for (let f = 0; f < 46; f++) {
         const fx = -16000 + f * 710 + (vr() - 0.5) * 300, ft = 0.11 + vr() * 0.10;
         const fz = coastZ(fx) - ft * DEPTH, fw = 320 + vr() * 260, fd = 220 + vr() * 200;
         const colors = [0x5b8a43, 0x7c9a4f, 0x8b8745, 0x44733f, 0x9a8a54];
-        const fld = new THREE.Mesh(new THREE.PlaneGeometry(fw, fd), new THREE.MeshLambertMaterial({ color: colors[Math.floor(vr() * colors.length)], map: cropTex, side: THREE.DoubleSide }));
-        fld.rotation.x = -Math.PI / 2; fld.rotation.z = (vr() - 0.5) * 0.5; fld.position.set(fx, hAt(fx, fz) + 2.5, fz); group.add(fld);
+        fieldItems.push({ x: fx, y: hAt(fx, fz) + 2.5, z: fz, sx: fw, sz: fd, rz: (vr() - 0.5) * 0.5, c: colors[Math.floor(vr() * colors.length)] });
+      }
+      if (THREE.InstancedMesh) {
+        const fm = new THREE.MeshLambertMaterial({ color: 0xffffff, map: cropTex, side: THREE.DoubleSide });
+        const fi = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), fm, fieldItems.length), fdum = new THREE.Object3D(), fcol = new THREE.Color();
+        for (let i = 0; i < fieldItems.length; i++) { const it = fieldItems[i]; fdum.position.set(it.x, it.y, it.z); fdum.rotation.set(-Math.PI / 2, 0, it.rz); fdum.scale.set(it.sx, 1, it.sz); fdum.updateMatrix(); fi.setMatrixAt(i, fdum.matrix); fcol.setHex(it.c); fi.setColorAt(i, fcol); }
+        fi.instanceMatrix.needsUpdate = true; if (fi.instanceColor) fi.instanceColor.needsUpdate = true; fi.frustumCulled = false; group.add(fi);
       }
       /* 树林：InstancedMesh 低模针叶树，只在内陆丘陵带 */
       if (THREE.InstancedMesh) {
@@ -2119,14 +2173,57 @@
           }
         } catch (eShip) { buildFallbackShips(); }
       } else { buildFallbackShips(); }
+      /* 第 153 轮：沿海地标。灯塔、栈桥码头、小镇广场、风力发电机与可见的近防炮塔模型。 */
+      const landmarkGroup = new THREE.Group();
+      const addMesh = function (geo, mat, x, y, z, ry) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (ry) m.rotation.y = ry; landmarkGroup.add(m); return m; };
+      /* 灯塔：白色塔身 + 红色环带 + 发光灯室 */
+      (function () { const lx = -8600, lz = coastZ(lx) - 0.027 * DEPTH, ly = hAt(lx, lz); addMesh(new THREE.CylinderGeometry(16, 27, 105, 14), new THREE.MeshLambertMaterial({ color: 0xf0ece0 }), lx, ly + 52, lz); addMesh(new THREE.CylinderGeometry(18, 19, 24, 14), new THREE.MeshLambertMaterial({ color: 0xb54a3b }), lx, ly + 80, lz); addMesh(new THREE.CylinderGeometry(23, 23, 5, 14), new THREE.MeshLambertMaterial({ color: 0x434e52 }), lx, ly + 107, lz); addMesh(new THREE.CylinderGeometry(14, 14, 18, 12), new THREE.MeshBasicMaterial({ color: 0xffe8a6 }), lx, ly + 119, lz); addMesh(new THREE.ConeGeometry(23, 22, 12), new THREE.MeshLambertMaterial({ color: 0x9d4738 }), lx, ly + 139, lz); })();
+      /* 两座栈桥码头：甲板 + 桥墩，伸入近海 */
+      for (const px of [-4700, 6100]) {
+        const pz = coastZ(px) + 115, deckY = 6.5;
+        const deck = addMesh(new THREE.BoxGeometry(980, 5, 70), new THREE.MeshLambertMaterial({ color: 0x776957 }), px, deckY, pz, 0.02);
+        for (let k = 0; k < 8; k++) addMesh(new THREE.BoxGeometry(12, 22, 12), new THREE.MeshLambertMaterial({ color: 0x54483e }), px - 420 + k * 120, 2, pz - 26);
+        addMesh(new THREE.BoxGeometry(180, 8, 110), new THREE.MeshLambertMaterial({ color: 0x8a7a65 }), px + 350, deckY + 8, pz + 35);
+        void deck;
+      }
+      /* 小镇广场与纪念碑 */
+      (function () { const sx = 1450, sz = coastZ(sx) - 0.062 * DEPTH, sy = hAt(sx, sz); const plaza = addMesh(new THREE.CircleGeometry(190, 32), new THREE.MeshLambertMaterial({ color: 0xa7a391 }), sx, sy + 3.4, sz); plaza.rotation.x = -Math.PI / 2; addMesh(new THREE.CylinderGeometry(14, 22, 58, 10), new THREE.MeshLambertMaterial({ color: 0xd0ccb8 }), sx, sy + 32, sz); addMesh(new THREE.BoxGeometry(24, 8, 24), new THREE.MeshLambertMaterial({ color: 0x5d5a50 }), sx, sy + 65, sz); })();
+      /* 风力发电机 4 座 */
+      for (let wt = 0; wt < 4; wt++) {
+        const wx = -5200 + wt * 3900, wz = coastZ(wx) - (0.16 + wt * 0.018) * DEPTH, wy = hAt(wx, wz);
+        const tg = new THREE.Group(); tg.position.set(wx, wy, wz);
+        const tm = new THREE.MeshLambertMaterial({ color: 0xe3e1d7 });
+        const towerBody = new THREE.Mesh(new THREE.CylinderGeometry(8, 18, 150, 10), tm); towerBody.position.y = 75; tg.add(towerBody);
+        const na = new THREE.Mesh(new THREE.BoxGeometry(28, 16, 42), tm); na.position.set(0, 151, 4); tg.add(na);
+        for (let bi = 0; bi < 3; bi++) { const bl = new THREE.Mesh(new THREE.BoxGeometry(7, 150, 4), tm); bl.position.set(Math.sin(bi * 2.094) * 38, 151 + Math.cos(bi * 2.094) * 38, 24); bl.rotation.z = -bi * 2.094; tg.add(bl); }
+        tg.rotation.y = (wt % 2) ? 0.4 : -0.2; landmarkGroup.add(tg);
+      }
+      /* 可见近防炮塔：A 基地两座，B 舰队两座（与 Battle.CIWS 同坐标，模型仅装饰） */
+      const ciwsMat = new THREE.MeshLambertMaterial({ color: 0x78877f }), gunMat = new THREE.MeshLambertMaterial({ color: 0x3c4644 });
+      for (const cw of [[-3000, -6300, hAt(-3000, -6300) + 16], [-1600, -6300, hAt(-1600, -6300) + 16], [2200, 5000, 44], [1020, 5280, 37]]) {
+        addMesh(new THREE.CylinderGeometry(22, 28, 12, 10), ciwsMat, cw[0], cw[2], cw[1]);
+        addMesh(new THREE.BoxGeometry(24, 18, 26), ciwsMat, cw[0], cw[2] + 15, cw[1]);
+        const barrel = addMesh(new THREE.BoxGeometry(7, 7, 64), gunMat, cw[0], cw[2] + 20, cw[1] - 28);
+        barrel.rotation.x = -0.28;
+      }
+      group.add(landmarkGroup);
+      /* 第 153 轮：贴地浪花带。沿原版海岸曲线生成两层透明白色水体过渡带，位于海面之上 1.8m / 1.2m，深度写入关闭。 */
+      const addFoam = function (offset, width, opacity) {
+        const segs = 220, fp = [], fi = [];
+        for (let i = 0; i <= segs; i++) { const x = X0 + (X1 - X0) * i / segs, z = coastZ(x) + offset + Math.sin(i * 0.35) * 16; fp.push(x, 1.8, z - width / 2, x, 1.2, z + width / 2); if (i < segs) { const a = i * 2; fi.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
+        const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); fg.setIndex(fi); fg.computeVertexNormals();
+        const fm = new THREE.MeshBasicMaterial({ color: 0xeaf7f2, transparent: true, opacity: opacity, depthWrite: false, side: THREE.DoubleSide }); fm.polygonOffset = true; fm.polygonOffsetFactor = -1; fm.polygonOffsetUnits = -1;
+        const mesh = new THREE.Mesh(fg, fm); mesh.renderOrder = 2; mesh.frustumCulled = false; group.add(mesh);
+      };
+      addFoam(35, 58, 0.20); addFoam(8, 30, 0.28);
       /* 第 151 轮：空气墙外陆地远处的高楼群（只放在陆地一侧，海上不放）。
          低模方盒加窗格贴图与少量屋顶冠部，足够在远景中建立城市天际线氛围。 */
-      const towerMats = [0x81949b, 0x9aa9ac, 0xa7a39a, 0x6f8793].map(function (c) { return new THREE.MeshLambertMaterial({ color: c, map: towerTex }); });
-      const towerSpots = [];
+      const towerMats = [0x81949b, 0x9aa9ac, 0xa7a39a, 0x6f8793].map(function (c) { return new THREE.MeshLambertMaterial({ color: c, map: towerTex, emissive: 0x28220f }); });
+      const towerBuckets = [[], [], [], []];
       const addTower = function (tx, tz, hw, hh, hd, matIdx) {
-        const gy = hAt(tx, tz); const m = new THREE.Mesh(new THREE.BoxGeometry(hw, hh, hd), towerMats[matIdx % towerMats.length]); m.position.set(tx, gy + hh / 2 + 2, tz); m.rotation.y = (vr() - 0.5) * 0.5; group.add(m);
-        if (hh > 140) { const cap = new THREE.Mesh(new THREE.BoxGeometry(hw * 0.55, hh * 0.10, hd * 0.55), towerMats[(matIdx + 1) % towerMats.length]); cap.position.set(tx, gy + hh + hh * 0.05 + 2, tz); cap.rotation.y = m.rotation.y; group.add(cap); }
-        towerSpots.push([tx, tz]);
+        const gy = hAt(tx, tz), ry = (vr() - 0.5) * 0.5;
+        towerBuckets[matIdx % 4].push({ x: tx, y: gy + hh / 2 + 2, z: tz, sx: hw, sy: hh, sz: hd, ry: ry });
+        if (hh > 140) towerBuckets[(matIdx + 1) % 4].push({ x: tx, y: gy + hh + hh * 0.05 + 2, z: tz, sx: hw * 0.55, sy: hh * 0.10, sz: hd * 0.55, ry: ry });
       };
       const clusters = [[-7600, 0.255], [-2600, 0.275], [2800, 0.26], [8200, 0.245], [12800, 0.28]];
       for (let cc = 0; cc < clusters.length; cc++) {
@@ -2137,6 +2234,7 @@
           addTower(tx, tz, 46 + vr() * 42, 95 + vr() * 165, 46 + vr() * 42, Math.floor(vr() * 4));
         }
       }
+      for (let mb = 0; mb < 4; mb++) { const list = towerBuckets[mb]; if (!list.length || !THREE.InstancedMesh) continue; const ti = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), towerMats[mb], list.length), td = new THREE.Object3D(); for (let k = 0; k < list.length; k++) { const it = list[k]; td.position.set(it.x, it.y, it.z); td.rotation.set(0, it.ry || 0, 0); td.scale.set(it.sx, it.sy, it.sz); td.updateMatrix(); ti.setMatrixAt(k, td.matrix); } ti.instanceMatrix.needsUpdate = true; ti.frustumCulled = false; group.add(ti); }
       group.frustumCulled = false; scene.add(group); this._islandGroup = group; this._coastGroup = group; this.islands = [];
       this.groundHeightAt = function (x, z) { const thisWorld = AC && AC.World; return (thisWorld && thisWorld.theater === 'coast') ? hAt(x, z) : 0; };
       return;
