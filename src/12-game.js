@@ -1157,6 +1157,7 @@
 
       /* ---- 弹药 ---- */
       AC.Projectiles.update(dt, ectx);
+      if (this._mpBattle && this._mpBattle.maskCiwsBullets) this._mpBattle.maskCiwsBullets();
 
       /* ---- 世界与特效 ---- */
       AC.World.update(dt, this.camera, AC.Player.pos);
@@ -1515,6 +1516,9 @@
         if (d < this.nearestMissileDist) this.nearestMissileDist = d;
       }
 
+      /* 第 158 轮：联机把房主判定的导弹来袭状态注入原版告警清单；访客沿用同一套蜂鸣器、HUD 图形与危险判定。 */
+      if (this._mpBattle && this._mpBattle.state && this._mpBattle.state().incoming) { list.push({ _mp: true, x: p.pos.x, y: p.pos.y - 200, z: p.pos.z - 350, owner: 'enemy', target: p, uid: 991122 }); this.nearestMissileDist = Math.min(this.nearestMissileDist, 420); }
+
       /* 接近度 0 → 1 驱动蜂鸣器的音高与节奏：3000m 外最慢最低，
          150m 内最快最高 —— 玩家不用看仪表也能听出"还剩多少时间"。 */
       const NEAR = 150, FAR = 3000;
@@ -1611,6 +1615,9 @@
         push(2, m.uid || 0, m.x, m.y, m.z,
           U.clamp01(1 - (d3 - 150) / (3000 - 150)));
       }
+
+      /* 联机锁定状态注入原版 RWR 威胁表（kind 1 表示跟踪照射），复用原版平显与告警音。 */
+      if (this._mpBattle && this._mpBattle.state && this._mpBattle.state().locked && P.forward) push(1, 991123, P.pos.x + P.forward.x * 1600, P.pos.y, P.pos.z + P.forward.z * 1600, 1);
 
       if (list.length > R.maxContacts) list.length = R.maxContacts;
 
@@ -1892,7 +1899,7 @@
     /* 全局按键 */
     onKeyDown(code, e) {
       if (code === 'Escape') {
-        if (this._mpBattle) return;   /* 联机 Escape 归 Battle 菜单处理，禁止暂停 */
+        if (this._mpBattle) { if (this._mpBattle.onMenuKey) this._mpBattle.onMenuKey(); return; }   /* 联机 Escape 打开/关闭原版游戏菜单，禁止暂停 */
         if (this.state === 'playing') { if (AC.Audio) AC.Audio.gunStop(0.04); this.setState('paused'); }
         else if (this.state === 'paused') this.resumeGame();
         return;
@@ -1919,7 +1926,7 @@
         return;
       }
       if (code === 'KeyP') {
-        if (this._mpBattle) return;   /* 联机禁用 P 暂停 */
+        if (this._mpBattle) { if (this._mpBattle.onMenuKey) this._mpBattle.onMenuKey(); return; }   /* 联机 P 打开/关闭游戏菜单，禁止暂停 */
         if (this.state === 'playing') { if (AC.Audio) AC.Audio.gunStop(0.04); this.setState('paused'); }
         else if (this.state === 'paused') this.resumeGame();
       }

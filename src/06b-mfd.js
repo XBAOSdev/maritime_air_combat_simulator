@@ -1020,7 +1020,7 @@
 
     /* 状态码列 */
     txt(g, 'IFF', 736, 12, { size: 8, color: C.g }); txt(g, 'MAN', 756, 12, { size: 8, color: C.cyan });
-    txt(g, 'WAVE', 736, 24, { size: 8, color: C.g }); txt(g, p2(wav), 776, 24, { size: 8.5, color: C.w });
+    if (!(AC.Game && AC.Game._mpBattle)) { txt(g, 'WAVE', 736, 24, { size: 8, color: C.g }); txt(g, p2(wav), 776, 24, { size: 8.5, color: C.w }); }
     txt(g, 'KILL', 736, 36, { size: 8, color: C.g }); txt(g, p2(kil), 776, 36, { size: 8.5, color: C.w });
 
     txt(g, 'GCAS', 812, 12, { size: 8, color: C.g }); txt(g, 'AUTO', 840, 12, { size: 8, color: C.cyan });

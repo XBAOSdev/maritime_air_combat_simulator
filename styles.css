@@ -2936,3 +2936,51 @@ body.mp-battle-on #tcOrder, body.mp-battle-on #orderBar, body.mp-battle-on #kbHi
 
 /* 第 158 轮：测试包联机入口风险提示，沿用原提示的暖金色但更小更弱 */
 .mph-test-warning { margin: 12px auto 0; max-width: 900px; color: rgba(231,211,166,.78); font-size: clamp(12px, 1.45vw, 16px); font-weight: 500; letter-spacing: .06em; line-height: 1.5; }
+
+/* 第 158 轮：移动端结算页从顶部开始布局，避免垂直居中导致上半部被裁切 */
+.mp-result { align-items: flex-start !important; justify-content: flex-start !important; overflow-y: auto !important; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.mp-result-card { justify-content: flex-start !important; min-height: 0 !important; padding-top: max(24px, env(safe-area-inset-top)) !important; padding-bottom: max(32px, env(safe-area-inset-bottom)) !important; }
+@media (max-width: 760px), (max-height: 700px) {
+  .mp-result-card { padding: 20px 16px 30px !important; }
+  .mp-result-card h1 { font-size: clamp(28px, 9vw, 46px) !important; margin-bottom: 6px !important; }
+  .mp-result-sub { margin-bottom: 18px !important; }
+  .mp-result-stats { padding: 12px 16px !important; }
+  .mp-result-table { padding: 10px 8px 12px !important; margin-top: 16px !important; overflow-x: auto; }
+  .mp-result-table .mp-scoretable { font-size: 11px !important; min-width: 560px; }
+  .mp-scoretable th, .mp-scoretable td { padding: 4px 5px !important; }
+  .mp-result-note { font-size: 11px !important; }
+  .mp-result-btns { margin-top: 18px !important; }
+}
+
+/* 第 160 轮：联机加载页与部署页 */
+.mp-loading { position: fixed; inset: 0; z-index: 330; display: flex; align-items: stretch; justify-content: center; color: #e7ece4; background: #081013; overflow: hidden; }
+.mp-loading.hidden, .mp-deploy.hidden { display: none !important; }
+.mp-loading, .mp-deploy { pointer-events: auto !important; }
+.mp-spawn-btn, .mp-deploy-btn { pointer-events: auto; }
+.mp-loading-bg { position: absolute; inset: 0; background-size: cover; background-position: center; filter: saturate(.65) brightness(.42); transform: scale(1.02); }
+.mp-loading::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(5,10,11,.30), rgba(5,10,11,.86)); }
+.mp-loading-timer { position: absolute; top: max(18px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 4; color: #f0e6cf; font-size: clamp(14px, 2vw, 20px); letter-spacing: .05em; text-shadow: 0 1px 4px #000; }
+.mp-loading-inner { position: relative; z-index: 2; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; width: min(760px, 86vw); padding-bottom: max(10vh, 72px); gap: 18px; }
+.mp-loading-tip { font-size: clamp(14px, 1.6vw, 19px); color: #e6dcc3; text-align: center; line-height: 1.6; text-shadow: 0 1px 5px #000; min-height: 1.6em; }
+.mp-loading-bar { height: 10px; width: 100%; border: 1px solid rgba(227,193,125,.65); background: rgba(5,10,11,.65); padding: 2px; border-radius: 999px; }
+.mp-loading-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #b79554, #f0d9a2); border-radius: 999px; }
+.mp-loading-pct { font-size: 12px; color: #b8c1b8; letter-spacing: .08em; }
+.mp-deploy { position: fixed; inset: 0; z-index: 330; background: #06101a; color: #e7ece4; overflow: hidden; touch-action: manipulation; }
+#mpDeployCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.mp-deploy-timer { position: absolute; top: max(16px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 5; color: #f2e7cf; font-size: clamp(15px, 2vw, 22px); letter-spacing: .06em; text-shadow: 0 1px 4px #000; pointer-events: none; }
+.mp-spawn-btn { position: absolute; z-index: 6; transform: translate(-50%, -50%); width: clamp(54px, 7vw, 86px); aspect-ratio: 1; border-radius: 50%; border: 2px solid currentColor; background: rgba(6,16,26,.78); color: #7fd2ff; font: 700 clamp(20px, 2.4vw, 32px)/1 'Source Han Sans SC', sans-serif; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 0 0 4px rgba(0,0,0,.25); transition: transform .15s, background .15s, box-shadow .15s; padding: 0; }
+.mp-spawn-btn[data-spawn="B"] { color: #ff8181; }
+.mp-spawn-btn.is-enemy { opacity: .38; pointer-events: none; }
+.mp-spawn-btn.on { color: #071116; box-shadow: 0 0 0 4px rgba(240,220,180,.35), 0 0 24px currentColor; transform: translate(-50%, -50%) scale(1.08); }
+.mp-spawn-btn.on[data-spawn="A"] { background: #7fd2ff; }
+.mp-spawn-btn.on[data-spawn="B"] { background: #ff8181; }
+.mp-deploy-btn { position: absolute; right: max(24px, 4vw); bottom: max(22px, env(safe-area-inset-bottom)); z-index: 7; min-width: clamp(120px, 12vw, 180px); padding: 14px 28px; font-size: clamp(16px, 1.8vw, 21px); letter-spacing: .18em; border-radius: 4px; }
+.mp-deploy-btn:disabled { opacity: .35; filter: grayscale(.7); cursor: not-allowed; }
+.mp-deploy.mp-deploy-leaving { opacity: 0; transition: opacity .42s linear; }
+@media (max-width: 700px) { .mp-deploy-btn { right: 18px; bottom: max(16px, env(safe-area-inset-bottom)); } .mp-spawn-btn { width: 58px; } .mp-loading-inner { width: 84vw; padding-bottom: 12vh; } }
+
+/* 第 161 轮：加载页与部署页是独立界面，不显示飞行 HUD 的键位提示与触控控件 */
+body.mp-deploy-on #kbHints, body.mp-deploy-on #touchLayer, body.mp-deploy-on #tcPause, body.mp-deploy-on #tcOrder, body.mp-deploy-on #orderBar, body.mp-deploy-on #tcLook, body.mp-deploy-on #rotateOverlay { display: none !important; }
+
+.mp-deploy-menu-btn { position: absolute; left: max(18px, 3vw); top: max(16px, env(safe-area-inset-top)); z-index: 8; padding: 9px 16px; min-height: 38px; border: 1px solid rgba(227,193,125,.55); border-radius: 4px; background: rgba(6,16,26,.72); color: #f0dfba; font: 500 14px/1 'Source Han Sans SC', sans-serif; letter-spacing: .12em; cursor: pointer; pointer-events: auto; }
+.mp-deploy-menu-btn:active { background: rgba(227,193,125,.22); }

@@ -270,8 +270,8 @@
     var names = {};
     for (var i = 0; i < S.room.players.length; i++) names[S.room.players[i].name] = true;
     if (!names[base]) return base;
-    for (var n = 2; n < 100; n++) { var c = base + ' ' + n; if (!names[c]) return c; }
-    return base + ' ' + (S.room.players.length + 1);
+    for (var n = 2; n < 100; n++) { var c = base + '（' + n + '）'; if (!names[c]) return c; }
+    return base + '（' + (S.room.players.length + 1) + '）';
   }
   function hostOnCtrl(p, ev) {
     if (!S || p.closed) return;
@@ -485,6 +485,8 @@
     } else if (msg.t === 'mp-mid-start') {
       hideMidTeamPage();
       if (AC.MP && AC.MP.Battle && AC.MP.Battle.startGuest) AC.MP.Battle.startGuest(msg);
+    } else if (msg.t === 'mp-deploy') {
+      if (AC.MP && AC.MP.Battle && AC.MP.Battle.onDeploySignal) AC.MP.Battle.onDeploySignal(msg);
     } else if (msg.t === 'mp-end') {
       if (AC.MP && AC.MP.Battle && AC.MP.Battle.onEndMessage) AC.MP.Battle.onEndMessage(msg);
     } else if (msg.t === 'mp-start') {
@@ -664,7 +666,6 @@
         bindAdminInput();
         bind('mpmConnect', function () { onInviteConnect(); });
         bind('mpmRegen', function () { if (S) { cancelPending(); openInviteModal(); } });
-        var inp = document.getElementById('mpmCodeInput'); if (inp) inp.focus();
       } else if (m.step === 'invite-waiting') {
         els.modalStep.textContent = '等待连接';
         b.innerHTML = '<div class="mpm-wait"><span class="mpm-spin"></span><span>正在连接好友…请让好友把应答码发给你后等待连接建立。</span></div>';
@@ -683,7 +684,6 @@
           '<div class="mpm-actions"><button class="btn primary mpm-primary" id="mpmGen" type="button">生成应答码</button></div>';
         bindAdminInput();
         bind('mpmGen', function () { onGuestGenerate(); });
-        var gi = document.getElementById('mpmCodeInput'); if (gi) gi.focus();
       } else if (m.step === 'join-gathering') {
         els.modalStep.textContent = '正在准备';
         b.innerHTML = '<div class="mpm-wait"><span class="mpm-spin"></span><span>正在生成应答码（收集连接候选，最多 9 秒）…</span></div>';

@@ -777,7 +777,7 @@
     value(g, Math.round(st.heat * 100) + '%', RX1 - 6, BY1 + 22,
       st.overheat ? C_RED : C_DIM, 'right', 19);
 
-    caption(g, '第 ' + U.pad(Math.max(1, st.wave || 1), 2) + ' 波', RX0 + 4, BY2 + 22);
+    if (!(AC.Game && AC.Game._mpBattle)) caption(g, '第 ' + U.pad(Math.max(1, st.wave || 1), 2) + ' 波', RX0 + 4, BY2 + 22);
     caption(g, '击落 ' + st.kills, RX0 + 100, BY2 + 22);
     value(g, st.score + ' 分', RX1 - 6, BY2 + 22, C_GREEN, 'right', 19);
   }
