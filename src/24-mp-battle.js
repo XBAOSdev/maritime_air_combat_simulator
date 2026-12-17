@@ -13,7 +13,7 @@
   'use strict';
   var B = {
     active: false, role: '', selfId: 'host', period: 'day',
-    remotes: {}, proxies: {}, sendAcc: 0, seq: 0, hostId: 'host', error: '', menuOpen: false, lats: { host: 0 }, rtt: {}, pingAcc: 0, pingSent: 0, aiSpawned: false, respawning: false, respawnEnd: 0, rev: 0, respawnGrace: 0, remoteRev: {}, supplyArmed: false, supplyWarned: false, killsBy: { host: 0 }, myKills: 0, avatars: {}, names: {}, timeBy: { host: 0 }, myTime: 0, _lastWall: 0, deathsBy: { host: 0 }, myDeaths: 0, scoreBy: { host: 0 }, myScore: 0, _escGuardUntil: 0, matchTime: 0, scoreboard: false, pidIdentity: {}, records: {}, _idRestored: {}, pidFaction: {}
+    remotes: {}, proxies: {}, sendAcc: 0, seq: 0, hostId: 'host', error: '', menuOpen: false, lats: { host: 0 }, rtt: {}, pingAcc: 0, pingSent: 0, aiSpawned: false, respawning: false, respawnEnd: 0, rev: 0, respawnGrace: 0, remoteRev: {}, supplyArmed: false, supplyWarned: false, killsBy: { host: 0 }, myKills: 0, avatars: {}, names: {}, timeBy: { host: 0 }, myTime: 0, _lastWall: 0, deathsBy: { host: 0 }, myDeaths: 0, scoreBy: { host: 0 }, myScore: 0, _escGuardUntil: 0, matchTime: 0, scoreboard: false, aiRespawnAt: {}, ciws: null, supplyZones: [{ x: -2300, z: -6000 }, { x: 2200, z: 5000 }], supplyRadius: 3600, pidIdentity: {}, records: {}, _idRestored: {}, pidFaction: {}
   };
   function state() { return B; }
   function sec() { return AC.MP && AC.MP.state ? AC.MP.state() : null; }
@@ -269,6 +269,8 @@
           }
         }
         B._npcIds = m.npcs.map(function (n) { return 'npc_' + n[0]; });
+        var _seenNpc = {}; for (var _ni in B._npcIds) _seenNpc[B._npcIds[_ni]] = 1;
+        for (var _pid in B.proxies) if (Object.prototype.hasOwnProperty.call(B.proxies, _pid) && _pid.indexOf('npc_') === 0 && !_seenNpc[_pid]) removeProxy(_pid);
       }
       B.recv = (B.recv || 0) + 1;
       var pl = m.players;
@@ -301,6 +303,7 @@
       document.body.classList.remove('mp-battle-on');
       var mm = document.getElementById('mpMatchMenu'); if (mm) mm.classList.add('hidden');
       var rp0 = document.getElementById('mpRespawn'); if (rp0) rp0.style.display = 'none';
+      var tm0h = document.getElementById('mpTopTimer'); if (tm0h) tm0h.style.display = 'none';
       if (AC.Audio && AC.Audio.stopEngine) AC.Audio.stopEngine();
       if (AC.Game) { try { AC.Game._mpBattle = null; AC.Game.setState('mp_result'); } catch (e0) {} }
       showDisconnectPage(msg); return;
@@ -309,6 +312,8 @@
     document.body.classList.remove('mp-battle-on');
     var menu = document.getElementById('mpMatchMenu'); if (menu) menu.classList.add('hidden');
     var disc = document.getElementById('mpDisconnectPage'); if (disc) disc.classList.add('hidden');
+    var tmHide = document.getElementById('mpTopTimer'); if (tmHide) tmHide.style.display = 'none';
+    var sbHide = document.getElementById('mpScoreboard'); if (sbHide) sbHide.classList.add('hidden');
     var tp = document.getElementById('tcPause'); if (tp && tp._mpOld) { tp.textContent = tp._mpOld; tp._mpOld = null; }
     if (AC.Game) { AC.Game._mpBattle = null; try { if (AC.Game.quitToMenu) AC.Game.quitToMenu(); } catch (e) {} }
     if (AC.MP && AC.MP.leaveRoom) { try { AC.MP.leaveRoom(msg || ''); } catch (e2) {} }
@@ -320,11 +325,11 @@
   function fmtClock(sec) { sec = Math.max(0, Math.floor(sec)); var m = Math.floor(sec / 60), s = sec % 60; return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s; }
   function ensureExtras() {
     var ui = document.getElementById('ui'); if (!ui) return;
-    if (!document.getElementById('mpTopTimer')) { var d = document.createElement('div'); d.id = 'mpTopTimer'; d.className = 'mp-top-timer'; ui.appendChild(d); }
+    if (!document.getElementById('mpTopTimer')) { var d = document.createElement('div'); d.id = 'mpTopTimer'; d.className = 'mp-top-timer'; d.style.display = 'none'; ui.appendChild(d); }
     if (!document.getElementById('mpScoreboard')) { var s = document.createElement('div'); s.id = 'mpScoreboard'; s.className = 'mp-scoreboard hidden'; ui.appendChild(s); }
   }
   function updateTimerHud() {
-    var el = document.getElementById('mpTopTimer'); if (!el) return;
+    var el = document.getElementById('mpTopTimer'); if (!el) return; if (el.style.display === 'none') el.style.display = 'block';
     var S = sec(); var durs = (AC.MP && AC.MP.config && AC.MP.config.durations) || [5,10,15,'inf'];
     var di = (S && S.room && S.room.settings && S.room.settings.durationIndex) || 0; var dv = durs[di];
     var elapsed = B.matchTime || 0, label;
@@ -452,8 +457,8 @@
     var invBtn = document.getElementById('mpMenuInvite'); if (invBtn) invBtn.style.display = B.role === 'host' ? '' : 'none';
   }
   function setupMenuState() {
-    B.menuOpen = false; B.lats = { host: 0 }; B.rtt = {}; B.pingAcc = 0; B.pingSent = 0; B.supplyArmed = false; B.supplyWarned = false; B.killsBy = { host: 0 }; B.myKills = 0; B.spawnPlaced = false; B.avatars = {}; B.names = {}; B.timeBy = { host: 0 }; B.myTime = 0; B._lastWall = 0; B._lastNetHp = null; B.deathsBy = { host: 0 }; B.myDeaths = 0; B.scoreBy = { host: 0 }; B.myScore = 0; B._escGuardUntil = 0; B.matchTime = 0; B.scoreboard = false; B.pidIdentity = {}; B.records = {}; B._idRestored = {}; B.pidFaction = {};
-    ensureMenu(); ensureExtras(); var m = document.getElementById('mpMatchMenu'); if (m) m.classList.add('hidden'); var sb0 = document.getElementById('mpScoreboard'); if (sb0) sb0.classList.add('hidden'); var tm0 = document.getElementById('mpTopTimer'); if (tm0) tm0.textContent = '';
+    B.menuOpen = false; B.lats = { host: 0 }; B.rtt = {}; B.pingAcc = 0; B.pingSent = 0; B.supplyArmed = false; B.supplyWarned = false; B.killsBy = { host: 0 }; B.myKills = 0; B.spawnPlaced = false; B.avatars = {}; B.names = {}; B.timeBy = { host: 0 }; B.myTime = 0; B._lastWall = 0; B._lastNetHp = null; B.deathsBy = { host: 0 }; B.myDeaths = 0; B.scoreBy = { host: 0 }; B.myScore = 0; B._escGuardUntil = 0; B.matchTime = 0; B.scoreboard = false; B.aiRespawnAt = {}; B.ciws = null; B.pidIdentity = {}; B.records = {}; B._idRestored = {}; B.pidFaction = {};
+    ensureMenu(); ensureExtras(); var m = document.getElementById('mpMatchMenu'); if (m) m.classList.add('hidden'); var sb0 = document.getElementById('mpScoreboard'); if (sb0) sb0.classList.add('hidden'); var tm0 = document.getElementById('mpTopTimer'); if (tm0) { tm0.textContent = ''; tm0.style.display = 'block'; }
     var tp = document.getElementById('tcPause'); if (tp && !tp._mpOld) { tp._mpOld = tp.textContent; tp.textContent = '☰ 菜单'; }
   }
 
@@ -504,6 +509,7 @@
     try { if (AC.Toy && AC.Toy.reportMp) AC.Toy.reportMp({ kills: kills, time: time }); } catch (e) {}
     B.active = false; B.menuOpen = false; B.scoreboard = false;
     var sb0 = document.getElementById('mpScoreboard'); if (sb0) sb0.classList.add('hidden');
+    var tm0f = document.getElementById('mpTopTimer'); if (tm0f) tm0f.style.display = 'none';
     if (AC.MP.Tags) AC.MP.Tags.clear();
     if (AC.Audio && AC.Audio.stopEngine) AC.Audio.stopEngine();
     if (AC.Game && AC.Game.setState) AC.Game.setState('mp_result');   /* 冻结原版循环：倒计时、AI、飞机全部停在结算瞬间 */
@@ -610,6 +616,68 @@
     P.speed = 240; P.throttle = 0.68;
   }
 
+  /* 第 152 轮：房主权威近防炮。双方各 2 座，射程沿用原版 5200m；对进入射程的敌方玩家代理/原版 AI 发射原版 Projectiles 曳光弹（owner ally/enemy），
+     命中/伤害仍走原版 Projectile -> Aircraft.applyDamage/Player.applyDamage 链路。当前只做战斗判定，B 方炮位借用舰船位置；不做可摧毁状态。 */
+  var CIWS_RANGE = 5200, AGUN = { speed: 1800, life: 3.2, spread: 0.45, damage: 3.5 };
+  function initCiws() {
+    if (B.role !== 'host' || B.ciws) return;
+    var G = AC.World && AC.World.groundHeightAt ? AC.World : null;
+    var a1 = G ? G.groundHeightAt(-3000, -6300) : 0, a2 = G ? G.groundHeightAt(-1600, -6300) : 0;
+    B.ciws = [ { team: 'A', x: -3000, y: Math.max(20, a1 + 16), z: -6300, cd: 1.2 }, { team: 'A', x: -1600, y: Math.max(20, a2 + 16), z: -6300, cd: 1.55 },
+      { team: 'B', x: 2200, y: 34, z: 5000, cd: 1.3 }, { team: 'B', x: 1020, y: 27, z: 5280, cd: 1.6 } ];
+  }
+  function targetState(t) {
+    if (!t) return null;
+    if (t === AC.Player) { if (!t.alive) return null; return { x: t.pos.x, y: t.pos.y, z: t.pos.z, vx: t.forward.x * (t.speed || 0), vy: t.forward.y * (t.speed || 0), vz: t.forward.z * (t.speed || 0) }; }
+    if (t.alive === false || t.dying || t.removeMe) return null;
+    return { x: t.x, y: t.y, z: t.z, vx: (t.dir ? t.dir.x : 0) * (t.speed || 0), vy: (t.dir ? t.dir.y : 0) * (t.speed || 0), vz: (t.dir ? t.dir.z : 0) * (t.speed || 0) };
+  }
+  function updateCiws(dt) {
+    if (B.role !== 'host' || !B.ciws || !AC.Projectiles || !AC.Projectiles.enemyFire) return;
+    var S = sec(); if (!S || !S.room || !S.room.settings) return; if (AC.Game.state !== 'playing' && AC.Game.state !== 'dying') return;
+    var hostTeam = playerFaction(S, 'host') === 'B' ? 'B' : 'A', G = AC.Game; var r2 = CIWS_RANGE * CIWS_RANGE;
+    for (var i = 0; i < B.ciws.length; i++) {
+      var c = B.ciws[i]; c.cd -= dt; if (c.cd > 0) continue;
+      var list = c.team === hostTeam ? G.enemies : ([AC.Player].concat(G.allies || []));
+      var best = null, bestD = r2;
+      for (var k = 0; k < list.length; k++) {
+        var ts = targetState(list[k]); if (!ts) continue;
+        var dx = ts.x - c.x, dy = ts.y - c.y, dz = ts.z - c.z, d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 <= bestD && d2 > 100) { bestD = d2; best = ts; }
+      }
+      if (!best) continue;
+      var dist = Math.sqrt(bestD), lead = dist / AGUN.speed * 0.85;
+      var ax = best.x + best.vx * lead - c.x, ay = best.y + best.vy * lead - c.y, az = best.z + best.vz * lead - c.z;
+      var al = Math.sqrt(ax * ax + ay * ay + az * az) || 1; ax /= al; ay /= al; az /= al;
+      try { AC.Projectiles.enemyFire({ x: c.x, y: c.y, z: c.z }, { x: ax, y: ay, z: az }, AGUN, { owner: c.team === hostTeam ? 'ally' : 'enemy' }); } catch (e) {}
+      c.cd = 0.20 + Math.random() * 0.05;
+    }
+  }
+
+  /* 第 152 轮：AI 被击毁后 20 到 30 秒补充一架（按原房间 A/B 数量维持），避免 AI 越打越少直至全灭。 */
+  function updateAiRespawn(S) {
+    if (B.role !== 'host' || !B.aiSpawned || !AC.Game) return;
+    var G = AC.Game, hostTeam = playerFaction(S, 'host') === 'B' ? 'B' : 'A';
+    var st = S.room.settings || {}; var wants = { A: Math.max(0, Math.min(16, st.aiA | 0)), B: Math.max(0, Math.min(16, st.aiB | 0)) };
+    var countTeam = function (team) {
+      var list = team === hostTeam ? G.allies : G.enemies; if (!list) return 0; var n = 0;
+      for (var i = 0; i < list.length; i++) { var e = list[i]; if (!e || e.mpProxy || e._mpTeam !== team) continue; if (e.alive === false || e.dying || e.removeMe) continue; n++; }
+      return n;
+    };
+    var now = Date.now();
+    var teams = ['A', 'B'];
+    for (var ti = 0; ti < teams.length; ti++) {
+      var team = teams[ti], want = wants[team], have = countTeam(team);
+      if (have >= want) { B.aiRespawnAt[team] = 0; continue; }
+      if (!B.aiRespawnAt[team]) { B.aiRespawnAt[team] = now + 20000 + Math.floor(Math.random() * 10001); continue; }
+      if (now < B.aiRespawnAt[team]) continue;
+      var a = null;
+      try { a = (team === hostTeam) ? G.spawnAlly('wingman') : G.spawnEnemy((have % 2 === 0) ? 'scout' : 'fighter'); } catch (e) { a = null; }
+      if (a) a._mpTeam = team;
+      B.aiRespawnAt[team] = 0;
+    }
+  }
+
   /* 第 139 轮：房主按房间 AI 数量，用原版 spawnEnemy/spawnAlly 生成原版 AI（原版机模 + 原版 AI）。
      站在房主自己的阵营看：同阵营 AI → 原版友军（allies）；对面 AI → 原版敌军（enemies）。
      只有房主模拟这些 AI；访客通过快照把它们的原版模型代理显示出来。 */
@@ -627,6 +695,7 @@
       try { a = (job.team === hostTeam) ? AC.Game.spawnAlly('wingman') : AC.Game.spawnEnemy(job.type); } catch (e) { a = null; }
       if (a) a._mpTeam = job.team;
     }
+    B.aiRespawnAt = { A: 0, B: 0 };
   }
 
   /* 第 145 轮：所有远程代理的可视位置/姿态做指数插值（略延迟换平滑）；权威 .x/.y/.z 与 .dir 仍为目标值供房主判定。 */
@@ -660,6 +729,9 @@
     if (!B.spawnPlaced && AC.Game && AC.Game.state === 'playing' && AC.Player) { B.spawnPlaced = true; placeLocalSpawn(); }
     if (B.respawning) updateRespawn(); else updateSupplyZone();
     if (B.role === 'host' && !B.aiSpawned && AC.Game && AC.Game.state === 'playing') spawnAiFromSettings(S);
+    if (B.role === 'host') { initCiws(); }
+    if (B.role === 'host' && B.aiSpawned) updateAiRespawn(S);
+    if (B.role === 'host') updateCiws(dt);
     // 更新远端代理
     for (var id in B.remotes) if (Object.prototype.hasOwnProperty.call(B.remotes, id)) updateProxy(id, B.remotes[id], playerFaction(S, id));
     smoothProxies(dt);

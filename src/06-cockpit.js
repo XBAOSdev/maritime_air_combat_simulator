@@ -1207,6 +1207,21 @@
     g.fill();
 
     const cr = st.radarRange || (AC.Radar ? AC.Radar.range() : 4200);
+    /* 第 152 轮：联机模式在仪表台左侧主雷达盘面上画出世界固定的空气墙与两个补给圈。
+       原 contacts 已采用“航向向上”的右/前坐标；这里把世界坐标差做同样投影，再裁在圆盘内。 */
+    if (AC.MP && AC.MP.Battle && AC.MP.Battle.isActive && AC.MP.Battle.isActive() && AC.Player) {
+      const _P = AC.Player, _bs = AC.MP.Battle.state();
+      let _fx = _P.forward.x, _fz = _P.forward.z; const _fl = Math.sqrt(_fx * _fx + _fz * _fz) || 1; _fx /= _fl; _fz /= _fl;
+      const _rx = -_fz, _rz = _fx;
+      const _proj = function (wx, wz) { const dx = wx - _P.pos.x, dz = wz - _P.pos.z; return [rcx + ((_rx * dx + _rz * dz) / cr) * rr, rcy - ((_fx * dx + _fz * dz) / cr) * rr]; };
+      g.save(); g.beginPath(); g.arc(rcx, rcy, rr, 0, TAU); g.clip();
+      const _wall = (CFG.world && CFG.world.softBoundary) || 0;
+      if (_wall > 0) { const wp = _proj(0, 0); g.setLineDash([5, 4]); g.strokeStyle = 'rgba(255,188,95,0.92)'; g.lineWidth = 2; g.beginPath(); g.arc(wp[0], wp[1], (_wall / cr) * rr, 0, TAU); g.stroke(); }
+      const _zones = _bs.supplyZones || [], _zrad = _bs.supplyRadius || 3600;
+      g.setLineDash([4, 3]); g.strokeStyle = 'rgba(126,226,152,0.88)'; g.lineWidth = 1.8;
+      for (let _zi = 0; _zi < _zones.length; _zi++) { const zp = _proj(_zones[_zi].x, _zones[_zi].z); g.beginPath(); g.arc(zp[0], zp[1], (_zrad / cr) * rr, 0, TAU); g.stroke(); }
+      g.setLineDash([]); g.restore();
+    }
     const contacts = st.contacts || [];
     for (let i = 0; i < st.contactCount; i++) {
       const c = contacts[i];

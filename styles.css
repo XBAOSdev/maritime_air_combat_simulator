@@ -2914,3 +2914,6 @@ body.mp-battle-on #tcOrder, body.mp-battle-on #orderBar, body.mp-battle-on #kbHi
 .mp-result-table { width: min(900px, 100%); margin: 26px auto 0; padding: 14px 20px 16px; border: 1px solid var(--line); background: rgba(6,11,12,.55); }
 .mp-result-table:empty { display: none; }
 .mp-result-table .mp-scoretable { font-size: 14px; }
+
+/* 第 152 轮：倒计时改为无背景无边框的纯白文字加黑色轻阴影 */
+.mp-top-timer { background: none !important; border: none !important; border-radius: 0 !important; padding: 0 !important; color: #ffffff !important; text-shadow: 0 1px 3px rgba(0,0,0,.95), 0 0 2px rgba(0,0,0,.85) !important; letter-spacing: .04em !important; font-weight: 600 !important; }

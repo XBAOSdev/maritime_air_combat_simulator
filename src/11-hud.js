@@ -2268,7 +2268,7 @@
         list.push({ p: 70, text: '友机被击落', color: C_RED });
       }
       /* 波次横幅只属于对空模式：对海没有波次，否则开局就会挂一句"第 0 波已清空" */
-      if (game.theater !== 'sea' && game.state === 'playing' &&
+      if (game.theater !== 'sea' && !(AC.Game && AC.Game._mpBattle) && game.state === 'playing' &&
           game.enemies.length === 0 && game.waveTimer > 1.2) {
         list.push({ p: 10, text: '第 ' + game.wave + ' 波已清空', color: C_GREEN });
       }
