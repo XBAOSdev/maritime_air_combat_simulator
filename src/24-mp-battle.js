@@ -270,6 +270,7 @@
     var el = document.getElementById('mpMatchMenu'); if (!el) return;
     el.classList.toggle('hidden', !B.menuOpen);
     if (B.menuOpen) fillMenu();
+    else if (AC.Player && AC.Player.requestLock && !(AC.Touch && AC.Touch.isActive())) { try { AC.Player.requestLock(); } catch (e) {} }
   }
   function fillMenu() {
     var info = document.getElementById('mpMenuInfo'); if (!info) return;

@@ -394,6 +394,9 @@
     },
 
     onPointerLockChange(locked) {
+      if (this._mpBattle) {   /* 第 144 轮：联机按 Esc 必然导致浏览器退出指针锁定，绝不能因此暂停；只打开覆盖菜单 */
+        if (!locked) this._everLocked = false; return;
+      }
       if (locked) { this._everLocked = true; return; }
       // 只有「曾经锁定成功、随后失去锁定」才自动暂停（等价于玩家按 Esc 或切走窗口）。
       // 若从未锁定成功（file:// / 窗口未聚焦 / 浏览器拒绝），绝不能暂停 ——
@@ -1886,6 +1889,7 @@
     /* 全局按键 */
     onKeyDown(code, e) {
       if (code === 'Escape') {
+        if (this._mpBattle) return;   /* 联机 Escape 归 Battle 菜单处理，禁止暂停 */
         if (this.state === 'playing') { if (AC.Audio) AC.Audio.gunStop(0.04); this.setState('paused'); }
         else if (this.state === 'paused') this.resumeGame();
         return;
@@ -1912,6 +1916,7 @@
         return;
       }
       if (code === 'KeyP') {
+        if (this._mpBattle) return;   /* 联机禁用 P 暂停 */
         if (this.state === 'playing') { if (AC.Audio) AC.Audio.gunStop(0.04); this.setState('paused'); }
         else if (this.state === 'paused') this.resumeGame();
       }
