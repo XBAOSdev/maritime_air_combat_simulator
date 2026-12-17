@@ -13,7 +13,7 @@
   'use strict';
   var B = {
     active: false, role: '', selfId: 'host', period: 'day',
-    remotes: {}, proxies: {}, sendAcc: 0, seq: 0, hostId: 'host', error: '', menuOpen: false, lats: { host: 0 }, rtt: {}, pingAcc: 0, pingSent: 0, aiSpawned: false, respawning: false, respawnEnd: 0, rev: 0, respawnGrace: 0, remoteRev: {}, supplyArmed: false, supplyWarned: false, killsBy: { host: 0 }, myKills: 0, avatars: {}, names: {}, timeBy: { host: 0 }, myTime: 0, _lastWall: 0, deathsBy: { host: 0 }, myDeaths: 0, scoreBy: { host: 0 }, myScore: 0, pidIdentity: {}, records: {}, _idRestored: {}, pidFaction: {}
+    remotes: {}, proxies: {}, sendAcc: 0, seq: 0, hostId: 'host', error: '', menuOpen: false, lats: { host: 0 }, rtt: {}, pingAcc: 0, pingSent: 0, aiSpawned: false, respawning: false, respawnEnd: 0, rev: 0, respawnGrace: 0, remoteRev: {}, supplyArmed: false, supplyWarned: false, killsBy: { host: 0 }, myKills: 0, avatars: {}, names: {}, timeBy: { host: 0 }, myTime: 0, _lastWall: 0, deathsBy: { host: 0 }, myDeaths: 0, scoreBy: { host: 0 }, myScore: 0, _escGuardUntil: 0, matchTime: 0, scoreboard: false, pidIdentity: {}, records: {}, _idRestored: {}, pidFaction: {}
   };
   function state() { return B; }
   function sec() { return AC.MP && AC.MP.state ? AC.MP.state() : null; }
@@ -219,7 +219,7 @@
       for (var ei = 0; ei < G.enemies.length; ei++) pushNpc(G.enemies[ei]);
       for (var ai = 0; ai < G.allies.length; ai++) pushNpc(G.allies[ai]);
     }
-    var msg = JSON.stringify({ t: 'mps', players: players, npcs: npcs, hostId: 'host', lats: B.lats, killsBy: B.killsBy, avatars: B.avatars, names: B.names, times: B.timeBy, deathsBy: B.deathsBy, scores: B.scoreBy });
+    var msg = JSON.stringify({ t: 'mps', players: players, npcs: npcs, hostId: 'host', lats: B.lats, killsBy: B.killsBy, avatars: B.avatars, names: B.names, times: B.timeBy, deathsBy: B.deathsBy, scores: B.scoreBy, elapsed: B.matchTime });
     for (var pid in S.links) {
       if (!Object.prototype.hasOwnProperty.call(S.links, pid)) continue;
       var l = S.links[pid];
@@ -242,6 +242,7 @@
       if (m.times) { B.timeBy = m.times; if (m.times[B.selfId] != null) B.myTime = m.times[B.selfId]; }
       if (m.deathsBy) { B.deathsBy = m.deathsBy; if (m.deathsBy[B.selfId] != null) B.myDeaths = m.deathsBy[B.selfId]; }
       if (m.scores) { B.scoreBy = m.scores; if (m.scores[B.selfId] != null) B.myScore = m.scores[B.selfId]; }
+      if (m.elapsed != null) B.matchTime = Number(m.elapsed) || 0;
       var ownA = m.players[B.selfId];
       if (ownA && AC.Player && Date.now() >= (B.respawnGrace || 0)) {
         var hp = Number(ownA[8]) || 0, aliveNet = !!ownA[9];
@@ -281,16 +282,82 @@
     };
   }
 
+  function showDisconnectPage(reason) {
+    var el = document.getElementById('mpDisconnectPage');
+    if (!el) {
+      el = document.createElement('section'); el.id = 'mpDisconnectPage'; el.className = 'mp-result';
+      (document.getElementById('ui') || document.body).appendChild(el);
+      el.innerHTML = '<div class="mp-result-card"><h1>连接已断开</h1><div class="mp-result-sub" id="mpDiscSub"></div><div class="mp-result-stats"><div class="mp-rrow"><span>对局状态</span><b>已中止，不生成成绩结算</b></div></div><p class="mp-result-note">联机数据链已中断，本局不会脱离房主继续运行，也不会切换为本地模拟。</p><div class="mp-result-btns"><button class="btn primary" id="mpDiscReturn" type="button">返回联机入口</button></div></div>';
+      document.getElementById('mpDiscReturn').addEventListener('click', function () { el.classList.add('hidden'); leaveOriginalToRoom(''); });
+    }
+    document.getElementById('mpDiscSub').textContent = reason || '与房主的连接已断开';
+    el.classList.remove('hidden');
+  }
   function leaveOriginalToRoom(msg) {
-    var was = B.active; B.active = false; B.menuOpen = false; clearProxies(); if (AC.MP.Tags) AC.MP.Tags.clear();
+    var was = B.active;
+    /* 第 150 轮：断线/被解散/被移出时不进入正常结算，也不继续跑本地游戏；冻结后只显示断开页面。 */
+    if (was && msg && (msg.indexOf('断开') >= 0 || msg.indexOf('解散') >= 0 || msg.indexOf('移出') >= 0)) {
+      B.active = false; B.menuOpen = false; clearProxies(); if (AC.MP.Tags) AC.MP.Tags.clear();
+      document.body.classList.remove('mp-battle-on');
+      var mm = document.getElementById('mpMatchMenu'); if (mm) mm.classList.add('hidden');
+      var rp0 = document.getElementById('mpRespawn'); if (rp0) rp0.style.display = 'none';
+      if (AC.Audio && AC.Audio.stopEngine) AC.Audio.stopEngine();
+      if (AC.Game) { try { AC.Game._mpBattle = null; AC.Game.setState('mp_result'); } catch (e0) {} }
+      showDisconnectPage(msg); return;
+    }
+    B.active = false; B.menuOpen = false; clearProxies(); if (AC.MP.Tags) AC.MP.Tags.clear();
     document.body.classList.remove('mp-battle-on');
     var menu = document.getElementById('mpMatchMenu'); if (menu) menu.classList.add('hidden');
+    var disc = document.getElementById('mpDisconnectPage'); if (disc) disc.classList.add('hidden');
     var tp = document.getElementById('tcPause'); if (tp && tp._mpOld) { tp.textContent = tp._mpOld; tp._mpOld = null; }
     if (AC.Game) { AC.Game._mpBattle = null; try { if (AC.Game.quitToMenu) AC.Game.quitToMenu(); } catch (e) {} }
     if (AC.MP && AC.MP.leaveRoom) { try { AC.MP.leaveRoom(msg || ''); } catch (e2) {} }
     if (msg && AC.MP && AC.MP.toast) AC.MP.toast(msg);
     void was;
   }
+
+  /* 第 151 轮：顶部计时与 PC Tab 积分板、全员结算表。 */
+  function fmtClock(sec) { sec = Math.max(0, Math.floor(sec)); var m = Math.floor(sec / 60), s = sec % 60; return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s; }
+  function ensureExtras() {
+    var ui = document.getElementById('ui'); if (!ui) return;
+    if (!document.getElementById('mpTopTimer')) { var d = document.createElement('div'); d.id = 'mpTopTimer'; d.className = 'mp-top-timer'; ui.appendChild(d); }
+    if (!document.getElementById('mpScoreboard')) { var s = document.createElement('div'); s.id = 'mpScoreboard'; s.className = 'mp-scoreboard hidden'; ui.appendChild(s); }
+  }
+  function updateTimerHud() {
+    var el = document.getElementById('mpTopTimer'); if (!el) return;
+    var S = sec(); var durs = (AC.MP && AC.MP.config && AC.MP.config.durations) || [5,10,15,'inf'];
+    var di = (S && S.room && S.room.settings && S.room.settings.durationIndex) || 0; var dv = durs[di];
+    var elapsed = B.matchTime || 0, label;
+    if (dv !== 'inf' && Number(dv) > 0) label = '剩余时间  ' + fmtClock(Number(dv) * 60 - elapsed);
+    else label = '已进行  ' + fmtClock(elapsed);
+    if (el.textContent !== label) el.textContent = label;
+  }
+  function statOf(id) {
+    var kills = (B.killsBy && B.killsBy[id] != null) ? B.killsBy[id] : 0;
+    var deaths = (B.deathsBy && B.deathsBy[id] != null) ? B.deathsBy[id] : 0;
+    var score = (B.scoreBy && B.scoreBy[id] != null) ? B.scoreBy[id] : 0;
+    var time = (B.timeBy && B.timeBy[id] != null) ? B.timeBy[id] : 0;
+    var lat = (B.lats && B.lats[id] != null) ? B.lats[id] : null;
+    return { kills: Math.round(kills), deaths: Math.round(deaths), score: Math.round(score), time: Math.round(time), lat: lat };
+  }
+  function buildScoreTable() {
+    var S = sec(); if (!S || !S.room || !S.room.players) return '';
+    var rows = ['<table class="mp-menutable mp-scoretable"><thead><tr><th>玩家</th><th>阵营</th><th>击落</th><th>阵亡</th><th>得分</th><th>游玩时长</th><th>延迟</th></tr></thead><tbody>'];
+    for (var i = 0; i < S.room.players.length; i++) {
+      var p = S.room.players[i]; if (!p) continue; var st = statOf(p.id);
+      var lat = p.id === 'host' ? '本机' : (st.lat == null ? '—' : Math.round(st.lat) + ' ms');
+      rows.push('<tr><td>' + String(p.name || '飞行员').replace(/[&<>"]/g, '') + (p.id === S.selfId ? '（我）' : '') + '</td><td>' + (p.faction === 'B' ? 'B' : 'A') + '</td><td>' + st.kills + '</td><td>' + st.deaths + '</td><td>' + st.score + '</td><td>' + fmtClock(st.time) + '</td><td>' + lat + '</td></tr>');
+    }
+    rows.push('</tbody></table>'); return rows.join('');
+  }
+  function renderScoreboard() {
+    ensureExtras(); var el = document.getElementById('mpScoreboard'); if (!el) return;
+    if (!B.scoreboard) { el.classList.add('hidden'); return; }
+    var html = '<div class="mp-sb-head">对局积分板</div>' + buildScoreTable();
+    if (el._html !== html) { el.innerHTML = html; el._html = html; }
+    el.classList.remove('hidden');
+  }
+  function hideScoreboard() { B.scoreboard = false; var el = document.getElementById('mpScoreboard'); if (el) el.classList.add('hidden'); }
 
   /* ---------------------------------------------------- 联机菜单（不暂停）/ 延迟 */
   function ensureMenu() {
@@ -308,7 +375,7 @@
       document.getElementById('mpMenuResume').addEventListener('click', function () { toggleMenu(false); });
       document.getElementById('mpMenuInvite').addEventListener('click', function () {
         if (B.role !== 'host' || !B.active) return;
-        toggleMenu(false);
+        toggleMenu(false, true);   /* 局内邀请需要鼠标点击复制，关闭菜单时绝不能重新锁定鼠标 */
         if (AC.MP && AC.MP.openMatchInvite) AC.MP.openMatchInvite();
       });
       document.getElementById('mpMenuEnd').addEventListener('click', function () {
@@ -327,18 +394,47 @@
     var t = e.target && e.target.closest ? e.target.closest('#tcPause') : null;
     if (t) { e.preventDefault(); e.stopImmediatePropagation(); toggleMenu(!B.menuOpen); }
   }, true);
+  /* 第 151 轮：任何联机覆盖菜单或邀请弹窗打开时，原版 Player 的鼠标、键盘、滚轮输入全部隔离；
+     后台模拟继续（Game 仍 playing），关闭覆盖层后恢复。 */
+  function isInputBlocked() {
+    if (!B.active) return false;
+    var mm = document.getElementById('mpMatchMenu'); if (mm && !mm.classList.contains('hidden')) return true;
+    var md = document.getElementById('mpModal'); if (md && !md.classList.contains('hidden')) return true;
+    return false;
+  }
+  function clearPlayerInput() {
+    var P = AC.Player; if (!P) return;
+    P.stickX = 0; P.stickY = 0;
+    if (P.input) { P.input.fire = false; P.input.missileFire = false; P.input.flare = false; P.input.burner = false; P.input.rearView = false; P.input.throttleUp = false; P.input.throttleDown = false; }
+    if (P.keys) P.keys = Object.create(null);
+  }
+
   window.addEventListener('keydown', function (e) {
     if (!B.active) return;
-    if (e.key === 'Escape' || e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); toggleMenu(!B.menuOpen); }
+    if (e.code === 'Tab') { if (!isInputBlocked()) { e.preventDefault(); B.scoreboard = true; renderScoreboard(); } return; }
+    if (e.code === 'KeyV' && !isInputBlocked() && AC.Player && AC.Player.input) AC.Player.input.rearView = true;
+    if (e.code === 'KeyX' && !isInputBlocked() && AC.Player && AC.Player.input) AC.Player.input.flare = true;
+    if (e.key === 'Escape' || e.code === 'Escape') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (Date.now() < (B._escGuardUntil || 0)) return;   /* 同一次 Esc 已由 pointerlockchange 打开菜单，避免又关掉 */
+      toggleMenu(!B.menuOpen);
+    }
   }, true);
 
-  function toggleMenu(on) {
+  function onPointerLockLost() {
+    if (!B.active) return;
+    B._escGuardUntil = Date.now() + 480;
+    if (!B.menuOpen) toggleMenu(true);
+  }
+  window.addEventListener('keyup', function (e) { if (e.code === 'Tab') hideScoreboard(); }, true);
+  window.addEventListener('blur', function () { if (B.active) hideScoreboard(); });
+  function toggleMenu(on, keepUnlocked) {
     if (!B.active) return;
     B.menuOpen = !!on; ensureMenu();
     var el = document.getElementById('mpMatchMenu'); if (!el) return;
     el.classList.toggle('hidden', !B.menuOpen);
-    if (B.menuOpen) fillMenu();
-    else if (AC.Player && AC.Player.requestLock && !(AC.Touch && AC.Touch.isActive())) { try { AC.Player.requestLock(); } catch (e) {} }
+    if (B.menuOpen) { clearPlayerInput(); fillMenu(); }
+    else if (!keepUnlocked && AC.Player && AC.Player.requestLock && !(AC.Touch && AC.Touch.isActive())) { try { AC.Player.requestLock(); } catch (e) {} }
   }
   function fillMenu() {
     var info = document.getElementById('mpMenuInfo'); if (!info) return;
@@ -356,8 +452,8 @@
     var invBtn = document.getElementById('mpMenuInvite'); if (invBtn) invBtn.style.display = B.role === 'host' ? '' : 'none';
   }
   function setupMenuState() {
-    B.menuOpen = false; B.lats = { host: 0 }; B.rtt = {}; B.pingAcc = 0; B.pingSent = 0; B.supplyArmed = false; B.supplyWarned = false; B.killsBy = { host: 0 }; B.myKills = 0; B.spawnPlaced = false; B.avatars = {}; B.names = {}; B.timeBy = { host: 0 }; B.myTime = 0; B._lastWall = 0; B._lastNetHp = null; B.deathsBy = { host: 0 }; B.myDeaths = 0; B.scoreBy = { host: 0 }; B.myScore = 0; B.pidIdentity = {}; B.records = {}; B._idRestored = {}; B.pidFaction = {};
-    ensureMenu(); var m = document.getElementById('mpMatchMenu'); if (m) m.classList.add('hidden');
+    B.menuOpen = false; B.lats = { host: 0 }; B.rtt = {}; B.pingAcc = 0; B.pingSent = 0; B.supplyArmed = false; B.supplyWarned = false; B.killsBy = { host: 0 }; B.myKills = 0; B.spawnPlaced = false; B.avatars = {}; B.names = {}; B.timeBy = { host: 0 }; B.myTime = 0; B._lastWall = 0; B._lastNetHp = null; B.deathsBy = { host: 0 }; B.myDeaths = 0; B.scoreBy = { host: 0 }; B.myScore = 0; B._escGuardUntil = 0; B.matchTime = 0; B.scoreboard = false; B.pidIdentity = {}; B.records = {}; B._idRestored = {}; B.pidFaction = {};
+    ensureMenu(); ensureExtras(); var m = document.getElementById('mpMatchMenu'); if (m) m.classList.add('hidden'); var sb0 = document.getElementById('mpScoreboard'); if (sb0) sb0.classList.add('hidden'); var tm0 = document.getElementById('mpTopTimer'); if (tm0) tm0.textContent = '';
     var tp = document.getElementById('tcPause'); if (tp && !tp._mpOld) { tp._mpOld = tp.textContent; tp.textContent = '☰ 菜单'; }
   }
 
@@ -406,14 +502,18 @@
     var deaths = (B.role === 'guest') ? (B.myDeaths || 0) : (B.deathsBy.host || 0);
     var score = (B.role === 'guest') ? (B.myScore || 0) : (B.scoreBy.host || 0);
     try { if (AC.Toy && AC.Toy.reportMp) AC.Toy.reportMp({ kills: kills, time: time }); } catch (e) {}
-    B.active = false; B.menuOpen = false;
+    B.active = false; B.menuOpen = false; B.scoreboard = false;
+    var sb0 = document.getElementById('mpScoreboard'); if (sb0) sb0.classList.add('hidden');
+    if (AC.MP.Tags) AC.MP.Tags.clear();
+    if (AC.Audio && AC.Audio.stopEngine) AC.Audio.stopEngine();
+    if (AC.Game && AC.Game.setState) AC.Game.setState('mp_result');   /* 冻结原版循环：倒计时、AI、飞机全部停在结算瞬间 */
     var menu = document.getElementById('mpMatchMenu'); if (menu) menu.classList.add('hidden');
     var rp = document.getElementById('mpRespawn'); if (rp) rp.style.display = 'none';
     var res = document.getElementById('mpEndResult');
     if (!res) {
       res = document.createElement('section'); res.id = 'mpEndResult'; res.className = 'mp-result';
       var ui = document.getElementById('ui'); if (ui) ui.appendChild(res);
-      res.innerHTML = '<div class="mp-result-card"><h1>战斗结束</h1><div class="mp-result-sub" id="mpEndSub"></div><div class="mp-result-stats"><div class="mp-rrow"><span>本局得分</span><b id="mpEndScore">0</b></div><div class="mp-rrow"><span>本局击落</span><b id="mpEndKills">0 架</b></div><div class="mp-rrow"><span>本局阵亡</span><b id="mpEndDeaths">0 次</b></div><div class="mp-rrow"><span>本局游玩时长</span><b id="mpEndTime">0:00</b></div></div><p class="mp-result-note">联机得分不计入排行榜；累计击落与飞行时长已通过 reportMp 尝试计入累计榜。访客命中经房主结算，访客击落由房主计入并随快照下发。</p><div class="mp-result-btns"><button class="btn primary" id="mpEndReturn" type="button">返回联机入口</button></div></div>';
+      res.innerHTML = '<div class="mp-result-card"><h1>战斗结束</h1><div class="mp-result-sub" id="mpEndSub"></div><div class="mp-result-stats"><div class="mp-rrow"><span>本局得分</span><b id="mpEndScore">0</b></div><div class="mp-rrow"><span>本局击落</span><b id="mpEndKills">0 架</b></div><div class="mp-rrow"><span>本局阵亡</span><b id="mpEndDeaths">0 次</b></div><div class="mp-rrow"><span>本局游玩时长</span><b id="mpEndTime">0:00</b></div></div><p class="mp-result-note">联机得分不计入排行榜；累计击落与飞行时长已通过 reportMp 尝试计入累计榜。访客命中经房主结算，访客击落由房主计入并随快照下发。</p><div class="mp-result-table" id="mpResultTable"></div><div class="mp-result-btns"><button class="btn primary" id="mpEndReturn" type="button">返回联机入口</button></div></div>';
       document.getElementById('mpEndReturn').addEventListener('click', function () { res.classList.add('hidden'); leaveOriginalToRoom(''); });
     }
     res.classList.remove('hidden');
@@ -421,12 +521,16 @@
     document.getElementById('mpEndScore').textContent = String(score);
     document.getElementById('mpEndKills').textContent = kills + ' 架';
     document.getElementById('mpEndDeaths').textContent = deaths + ' 次';
+    var rt = document.getElementById('mpResultTable'); if (rt) rt.innerHTML = buildScoreTable();
     var m = Math.floor(time / 60), secs = time % 60;
     document.getElementById('mpEndTime').textContent = m + ':' + (secs < 10 ? '0' : '') + secs;
   }
   function onEndMessage(m) {
     if (!B.active) return;
-    if (m && m.times && m.times[B.selfId] != null) B.myTime = m.times[B.selfId];
+    if (m && m.times) { B.timeBy = m.times; if (m.times[B.selfId] != null) B.myTime = m.times[B.selfId]; }
+    if (m && m.killsBy) B.killsBy = m.killsBy;
+    if (m && m.deathsBy) B.deathsBy = m.deathsBy;
+    if (m && m.scores) B.scoreBy = m.scores;
     if (m && m.killsBy && m.killsBy[B.selfId] != null) B.myKills = m.killsBy[B.selfId];
     if (m && m.deathsBy && m.deathsBy[B.selfId] != null) B.myDeaths = m.deathsBy[B.selfId];
     if (m && m.scores && m.scores[B.selfId] != null) B.myScore = m.scores[B.selfId];
@@ -546,8 +650,12 @@
     var _nowMs = Date.now(); if (!B._lastWall) B._lastWall = _nowMs;
     var _wall = Math.max(0, Math.min(0.25, (_nowMs - B._lastWall) / 1000)); B._lastWall = _nowMs;
     if (B.role === 'host') {
+      B.matchTime = (B.matchTime || 0) + _wall;
       B.timeBy.host = (B.timeBy.host || 0) + _wall;
       for (var _tid in S.links) if (Object.prototype.hasOwnProperty.call(S.links, _tid)) B.timeBy[_tid] = (B.timeBy[_tid] || 0) + _wall;
+      var _durs = (AC.MP && AC.MP.config && AC.MP.config.durations) || [5,10,15,'inf'];
+      var _di = (S.room && S.room.settings && S.room.settings.durationIndex) || 0; var _dv = _durs[_di];
+      if (_dv !== 'inf' && Number(_dv) > 0 && B.matchTime >= Number(_dv) * 60) { hostEndMatch(); return; }
     }
     if (!B.spawnPlaced && AC.Game && AC.Game.state === 'playing' && AC.Player) { B.spawnPlaced = true; placeLocalSpawn(); }
     if (B.respawning) updateRespawn(); else updateSupplyZone();
@@ -583,15 +691,17 @@
         }
       }
     }
+    updateTimerHud();
+    if (B.scoreboard) renderScoreboard();
     if (B.menuOpen) fillMenu();
   }
 
   /* 给原版 Game 的钩子用：原版暂停/死亡/回大厅在联机时的行为后续再细化。 */
   function isActive() { return !!B.active; }
   B.update = update;   // 原版 Game._mpBattle = B 时能调用此方法
-  B.onLocalDeath = onLocalDeath; B.onDeathTimer = onDeathTimer;
+  B.onLocalDeath = onLocalDeath; B.onDeathTimer = onDeathTimer; B.onPointerLockLost = onPointerLockLost;
   AC.MP.Battle = {
     isActive: isActive, state: state, startHost: startHost, startGuest: startGuest,
-    update: update, leaveToRoom: leaveOriginalToRoom, onLocalDeath: onLocalDeath, onDeathTimer: onDeathTimer, onEndMessage: onEndMessage, onGuestLeft: onGuestLeft, onMidGuest: onMidGuest
+    update: update, leaveToRoom: leaveOriginalToRoom, onLocalDeath: onLocalDeath, onDeathTimer: onDeathTimer, onEndMessage: onEndMessage, onGuestLeft: onGuestLeft, onMidGuest: onMidGuest, onPointerLockLost: onPointerLockLost, isInputBlocked: isInputBlocked
   };
 })(window.AC = window.AC || {});

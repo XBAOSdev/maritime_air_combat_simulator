@@ -2891,3 +2891,26 @@ body.mp-battle-on #tcOrder, body.mp-battle-on #orderBar, body.mp-battle-on #kbHi
 .mp-mid-btns .btn { flex: 1; min-height: 92px; display: flex; flex-direction: column; gap: 6px; align-items: center; justify-content: center; font-size: 16px; }
 .mp-mid-btns b { font-size: 28px; letter-spacing: 0.1em; }
 .mp-mid-btns span { font-size: 12px; opacity: 0.8; }
+
+/* 第 150 轮：联机结算/断连改为整页铺满，沿用原版结算的全屏空间结构而不是小卡片弹窗 */
+.mp-result { position: fixed !important; inset: 0 !important; z-index: 360 !important; display: flex !important; align-items: stretch !important; justify-content: center !important; padding: 0 !important; background: linear-gradient(180deg, rgba(8,14,16,.97), rgba(5,10,12,.99)) !important; backdrop-filter: blur(3px); overflow-y: auto; }
+.mp-result.hidden { display: none !important; }
+.mp-result-card { width: 100% !important; max-width: none !important; min-height: 100%; max-height: none !important; margin: 0 !important; padding: clamp(28px, 7vh, 84px) clamp(24px, 8vw, 140px) !important; border: none !important; background: transparent !important; box-shadow: none !important; display: flex; flex-direction: column; justify-content: center; }
+.mp-result-card h1 { font-size: clamp(32px, 6vh, 62px) !important; margin: 0 0 10px !important; letter-spacing: .16em !important; }
+.mp-result-sub { font-size: clamp(13px, 1.8vw, 18px) !important; margin-bottom: 32px !important; }
+.mp-result-stats { width: min(760px, 100%); margin: 0 auto !important; padding: 18px 28px !important; }
+.mp-result-note { width: min(760px, 100%); margin: 18px auto 0 !important; font-size: 12px !important; }
+.mp-result-btns { margin-top: 30px !important; }
+.mp-result-btns .btn { min-width: 240px !important; padding: 14px 30px !important; font-size: 15px !important; }
+
+/* 第 151 轮：联机顶部计时、PC Tab 积分板、全员结算表格 */
+.mp-top-timer { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 80; pointer-events: none; font-family: Consolas, "Courier New", monospace; font-size: clamp(14px, 2.1vw, 22px); font-weight: 700; letter-spacing: .08em; color: #ffe8b8; text-shadow: 0 1px 4px rgba(0,0,0,.85), 0 0 14px rgba(0,0,0,.4); padding: 3px 14px; background: rgba(7,13,14,.38); border: 1px solid rgba(217,177,102,.25); border-radius: 2px; white-space: nowrap; }
+.mp-scoreboard { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 310; pointer-events: none; width: min(860px, 94vw); padding: 14px 18px 16px; background: rgba(8,15,16,.94); border: 1px solid rgba(217,177,102,.55); box-shadow: 0 16px 50px rgba(0,0,0,.55); color: #e9e4d4; }
+.mp-scoreboard.hidden { display: none !important; }
+.mp-sb-head { text-align: center; font-size: 15px; letter-spacing: .16em; color: #f0d69f; margin: 0 0 8px; }
+.mp-scoretable { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.mp-scoretable th { text-align: left; color: rgba(240,214,159,.8); font-weight: 500; padding: 4px 8px; border-bottom: 1px solid rgba(217,177,102,.25); }
+.mp-scoretable td { padding: 5px 8px; border-bottom: 1px solid rgba(130,150,140,.14); }
+.mp-result-table { width: min(900px, 100%); margin: 26px auto 0; padding: 14px 20px 16px; border: 1px solid var(--line); background: rgba(6,11,12,.55); }
+.mp-result-table:empty { display: none; }
+.mp-result-table .mp-scoretable { font-size: 14px; }

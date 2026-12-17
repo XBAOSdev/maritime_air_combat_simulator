@@ -394,8 +394,11 @@
     },
 
     onPointerLockChange(locked) {
-      if (this._mpBattle) {   /* 第 144 轮：联机按 Esc 必然导致浏览器退出指针锁定，绝不能因此暂停；只打开覆盖菜单 */
-        if (!locked) this._everLocked = false; return;
+      if (this._mpBattle) {
+        /* 第 150 轮：浏览器在第一次按 Esc 时只派发 pointerlockchange 而不派发 keydown；
+           因此丢失指针锁定时主动通知联机层打开菜单，而不是等第二次 Esc。绝不暂停。 */
+        if (!locked) { this._everLocked = false; if (this._mpBattle.onPointerLockLost) this._mpBattle.onPointerLockLost(); }
+        return;
       }
       if (locked) { this._everLocked = true; return; }
       // 只有「曾经锁定成功、随后失去锁定」才自动暂停（等价于玩家按 Esc 或切走窗口）。

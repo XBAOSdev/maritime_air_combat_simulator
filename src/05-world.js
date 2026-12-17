@@ -1971,17 +1971,42 @@
       const NX = 256, NT = 80, X0 = -36000, X1 = 36000, DEPTH = 34000;
       const coastZ = function (x) { return -2300 + 520 * Math.sin(x / 4200) + 220 * Math.sin(x / 1250 + 1.1); };
       const landH = function (x, t) {
-        if (t <= 0) return -7;
+        if (t <= 0) return -28;
         const s = Math.pow(t, 0.58);
         const ridge = 0.58 + 0.20 * Math.sin(x / 2300 + t * 7.1) + 0.14 * Math.sin(x / 930 - t * 13.3) + 0.08 * Math.sin(x / 410 + t * 31);
         let h = 12 + 600 * s * Math.max(0.2, ridge) + 42 * Math.sin(x / 1700 + t * 21);
         /* 第 146 轮：第一行海岸顶点压到海面以下 7m 并快速抬升，避免陆地平面与动态海面同高共面造成闪烁/深度竞争。 */
-        const edge = Math.min(1, t / 0.02);
-        return -7 + (Math.max(0, h) + 7) * Math.pow(edge, 0.72);
+        /* 第 151 轮：第一行压到 -28m，且只在 t<0.004（约136m）内快速抬升到陆地高度，
+           让陆海相交线极窄，避免大面积近共面三角与动态海面产生深度竞争闪烁。 */
+        const edge = Math.min(1, t / 0.004);
+        return -28 + (Math.max(0, h) + 28) * Math.pow(edge, 0.72);
       };
       const tAt = function (x, z) { return (coastZ(x) - z) / DEPTH; };
       const hAt = function (x, z) { const t = tAt(x, z); return (t <= 0 || t > 1) ? 0 : landH(x, t); };
-      const pos = [], col = [], idx = [];
+      /* 第 151 轮：程序化地表贴图。草地/沙地/丘陵用同一张高频噪声亮度图与原顶点色相乘，
+         从空中看不再是没有细节的纯色塑料面；农田用条纹作物贴图，墙面和远景楼房用窗格贴图。 */
+      const mkTex = function (cw, ch, draw) { const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; const g = cv.getContext('2d'); draw(g, cw, ch); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace; return t; };
+      const groundTex = mkTex(512, 512, function (g, cw, ch) {
+        g.fillStyle = '#e3e5dc'; g.fillRect(0, 0, cw, ch);
+        let sd = 7391; const rr = function () { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+        for (let i = 0; i < 14000; i++) { const x = rr() * cw, y = rr() * ch, r = 1 + rr() * 7, v = 185 + Math.floor(rr() * 70); g.fillStyle = 'rgba(' + v + ',' + v + ',' + (v - 8) + ',' + (0.10 + rr() * 0.20) + ')'; g.beginPath(); g.ellipse(x, y, r, r * (0.35 + rr() * 0.7), rr() * 3.14, 0, 6.283); g.fill(); }
+        for (let i = 0; i < 120; i++) { g.strokeStyle = 'rgba(160,172,150,0.12)'; g.lineWidth = 1 + rr() * 2; g.beginPath(); const x = rr() * cw, y = rr() * ch; g.moveTo(x, y); g.lineTo(x + (rr() - 0.5) * 90, y + (rr() - 0.5) * 90); g.stroke(); }
+      });
+      const cropTex = mkTex(128, 128, function (g, cw, ch) {
+        g.fillStyle = '#e1e2c7'; g.fillRect(0, 0, cw, ch);
+        for (let x = -ch; x < cw + ch; x += 10) { g.fillStyle = ((x / 10) & 1) ? 'rgba(120,132,88,.42)' : 'rgba(245,240,190,.35)'; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 5, 0); g.lineTo(x + 5 + ch, ch); g.lineTo(x + ch, ch); g.closePath(); g.fill(); }
+        g.strokeStyle = 'rgba(80,95,70,.26)'; g.lineWidth = 2; for (let y = 0; y < ch; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(cw, y); g.stroke(); }
+      });
+      const facadeTex = mkTex(128, 128, function (g, cw, ch) {
+        g.fillStyle = '#e7dfcf'; g.fillRect(0, 0, cw, ch);
+        for (let yy = 10; yy < ch; yy += 24) for (let xx = 10; xx < cw; xx += 22) { g.fillStyle = 'rgba(72,91,96,.68)'; g.fillRect(xx, yy, 11, 12); g.fillStyle = 'rgba(255,244,214,.25)'; g.fillRect(xx + 1, yy + 1, 4, 4); }
+      });
+      const towerTex = mkTex(64, 128, function (g, cw, ch) {
+        g.fillStyle = '#8a9ba0'; g.fillRect(0, 0, cw, ch);
+        for (let yy = 4; yy < ch; yy += 9) for (let xx = 4; xx < cw; xx += 8) { g.fillStyle = ((xx + yy) % 3 === 0) ? 'rgba(240,222,170,.55)' : 'rgba(46,66,77,.78)'; g.fillRect(xx, yy, 5, 6); }
+        g.fillStyle = 'rgba(40,55,63,.45)'; g.fillRect(0, 0, cw, 5);
+      });
+      const pos = [], col = [], uv = [], idx = [];
       for (let j = 0; j <= NT; j++) {
         const t = j / NT;
         for (let i = 0; i <= NX; i++) {
@@ -1989,6 +2014,7 @@
           const z = coastZ(x) - t * DEPTH;
           const y = landH(x, t);
           pos.push(x, y, z);
+          uv.push(x / 1450, z / 1450);
           let r, g, b;
           if (t < 0.018) { r = 0.78; g = 0.69; b = 0.50; }
           else { const v = 0.5 + 0.5 * Math.sin(x / 1700 + t * 19); const hfac = Math.min(1, y / 520); r = 0.16 + 0.17 * v + 0.14 * hfac; g = 0.30 + 0.15 * v - 0.06 * hfac; b = 0.13 + 0.09 * v - 0.04 * hfac; }
@@ -2002,13 +2028,24 @@
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       geo.setIndex(idx); geo.computeVertexNormals();
-      const landMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+      const maxAniso = (this.renderer && this.renderer.capabilities) ? this.renderer.capabilities.getMaxAnisotropy() : 1;
+      groundTex.anisotropy = maxAniso; cropTex.anisotropy = maxAniso; facadeTex.anisotropy = maxAniso; towerTex.anisotropy = maxAniso;
+      this._coastGroundTex = groundTex; this._coastCropTex = cropTex; this._coastFacadeTex = facadeTex; this._coastTowerTex = towerTex;
+      const landMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: groundTex, side: THREE.DoubleSide });
       const land = new THREE.Mesh(geo, landMat); land.frustumCulled = false; group.add(land);
       const addBox = function (gx, gz, w, h, d, color, ry) {
         const gy = hAt(gx, gz);
         const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: color }));
         m.position.set(gx, gy + h / 2 + 2, gz); if (ry) m.rotation.y = ry; group.add(m); return m;
+      };
+      const addHouse = function (gx, gz, bw, bh, bd, wallColor, roofColor, ry) {
+        const gy = hAt(gx, gz) + 2;
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), new THREE.MeshLambertMaterial({ color: wallColor, map: facadeTex }));
+        wall.position.set(gx, gy + bh / 2, gz); wall.rotation.y = ry || 0; group.add(wall);
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(bw, bd) * 0.78, bh * 0.55, 4), new THREE.MeshLambertMaterial({ color: roofColor }));
+        roof.position.set(gx, gy + bh + bh * 0.27, gz); roof.rotation.y = (ry || 0) + Math.PI / 4; group.add(roof);
       };
       /* 基地：A 阵营出生点附近的跑道、机库与塔台 */
       addBox(-2300, -6000, 1500, 3, 80, 0x333938, 0.06);
@@ -2017,21 +2054,89 @@
       addBox(-1100, -6350, 42, 72, 42, 0x8b9088, 0);
       /* 沿海村落：小体量房舍分组分布，不追求近景精细度 */
       const vr = (function () { let s = 9173; return function () { s = (s * 16807) % 2147483647; return s / 2147483647; }; })();
-      for (let c = 0; c < 16; c++) {
-        const bx = -11000 + c * 1450 + (vr() - 0.5) * 380;
-        const t = 0.045 + vr() * 0.045;
+      const wallCols = [0xd8d0bb, 0xc8c3b1, 0xe0d9c8, 0xb8c2b5], roofCols = [0x8b4a37, 0x9a5a40, 0x6d5344, 0x7d7a6c];
+      for (let c = 0; c < 22; c++) {
+        const bx = -14000 + c * 1300 + (vr() - 0.5) * 380;
+        const t = 0.035 + vr() * 0.035;
         const bz = coastZ(bx) - t * DEPTH;
-        for (let k = 0; k < 6; k++) addBox(bx + (vr() - 0.5) * 420, bz + (vr() - 0.5) * 300, 28 + vr() * 30, 14 + vr() * 22, 24 + vr() * 28, (vr() < 0.5 ? 0xb9b2a1 : 0x9ca69a), vr() * 3.14);
+        const rc = roofCols[Math.floor(vr() * roofCols.length)], wc = wallCols[Math.floor(vr() * wallCols.length)];
+        for (let k = 0; k < 11; k++) addHouse(bx + (vr() - 0.5) * 560, bz + (vr() - 0.5) * 340, 40 + vr() * 42, 18 + vr() * 16, 34 + vr() * 34, wc, rc, vr() * 6.28);
       }
-      /* 海上舰群：B 阵营出生点下方，简化的航母与护航舰只，不参与判定 */
-      const shipMatA = new THREE.MeshLambertMaterial({ color: 0x495a66 }), shipMatB = new THREE.MeshLambertMaterial({ color: 0x7d8588 });
-      const ship = function (sx, sz, len, wid, carrier) {
-        const hull = new THREE.Mesh(new THREE.BoxGeometry(wid, 18, len), shipMatA); hull.position.set(sx, 7, sz); group.add(hull);
-        const deck = new THREE.Mesh(new THREE.BoxGeometry(wid * 1.12, 3, len * 1.02), shipMatB); deck.position.set(sx, 17, sz); group.add(deck);
-        if (carrier) { const isl = new THREE.Mesh(new THREE.BoxGeometry(22, 22, 60), shipMatA); isl.position.set(sx + wid * 0.3, 28, sz - len * 0.12); group.add(isl); }
-        else { const br = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.5, 18, len * 0.25), shipMatA); br.position.set(sx, 25, sz + len * 0.05); group.add(br); }
+      /* 沿海道路：沿原版海岸线曲线生成贴地公路带 */
+      const road = function (tf, width, color) {
+        const segs = 260, p = [], ix = [];
+        for (let i = 0; i <= segs; i++) {
+          const x = X0 + (X1 - X0) * i / segs, zc = coastZ(x) - tf * DEPTH, y = hAt(x, zc) + 3;
+          p.push(x, y, zc - width / 2, x, y, zc + width / 2);
+          if (i < segs) { const a = i * 2; ix.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+        }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals();
+        const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: color, side: THREE.DoubleSide })); m.frustumCulled = false; group.add(m);
       };
-      ship(2200, 5000, 480, 78, true); ship(1050, 5250, 250, 40, false); ship(3350, 5200, 260, 42, false); ship(1500, 4480, 240, 38, false); ship(2950, 4550, 250, 40, false); ship(2250, 5750, 220, 36, false);
+      road(0.045, 46, 0x4e5453); road(0.085, 26, 0x616563);
+      /* 农田色块：让内陆不再是一片纯绿 */
+      for (let f = 0; f < 46; f++) {
+        const fx = -16000 + f * 710 + (vr() - 0.5) * 300, ft = 0.11 + vr() * 0.10;
+        const fz = coastZ(fx) - ft * DEPTH, fw = 320 + vr() * 260, fd = 220 + vr() * 200;
+        const colors = [0x5b8a43, 0x7c9a4f, 0x8b8745, 0x44733f, 0x9a8a54];
+        const fld = new THREE.Mesh(new THREE.PlaneGeometry(fw, fd), new THREE.MeshLambertMaterial({ color: colors[Math.floor(vr() * colors.length)], map: cropTex, side: THREE.DoubleSide }));
+        fld.rotation.x = -Math.PI / 2; fld.rotation.z = (vr() - 0.5) * 0.5; fld.position.set(fx, hAt(fx, fz) + 2.5, fz); group.add(fld);
+      }
+      /* 树林：InstancedMesh 低模针叶树，只在内陆丘陵带 */
+      if (THREE.InstancedMesh) {
+        const count = 1500, treeGeo = new THREE.ConeGeometry(1, 1, 5), treeMat = new THREE.MeshLambertMaterial({ color: 0x284a2d });
+        const inst = new THREE.InstancedMesh(treeGeo, treeMat, count), dummy = new THREE.Object3D(); let placed = 0;
+        for (let n = 0; n < 5000 && placed < count; n++) {
+          const tx = -19000 + vr() * 38000, tt = 0.085 + vr() * 0.36, tz = coastZ(tx) - tt * DEPTH;
+          if (Math.abs(tx + 2300) < 950 && Math.abs(tz + 6000) < 260) continue;
+          if (vr() < 0.25) continue;
+          const th = 28 + vr() * 28, tw = 8 + vr() * 9, gy = hAt(tx, tz);
+          dummy.position.set(tx, gy + th / 2, tz); dummy.scale.set(tw, th, tw); dummy.rotation.y = vr() * 6.28; dummy.updateMatrix(); inst.setMatrixAt(placed++, dummy.matrix);
+        }
+        inst.count = placed; inst.instanceMatrix.needsUpdate = true; inst.frustumCulled = false; group.add(inst);
+      }
+
+      /* 第 152 轮：B 方海上舰群直接复用原版航母舰群的 Ship 建模（航母、巡洋舰、驱逐舰、护卫舰），
+         只把近防炮总数压到 2 座；它们仅作场景展示，不参与战斗判定。原版 Ship 不可用时回退到简单占位。 */
+      const buildFallbackShips = function () {
+        const shipMatA = new THREE.MeshLambertMaterial({ color: 0x495a66 }), shipMatB = new THREE.MeshLambertMaterial({ color: 0x7d8588 });
+        const ship = function (sx, sz, len, wid, carrier) {
+          const hull = new THREE.Mesh(new THREE.BoxGeometry(wid, 18, len), shipMatA); hull.position.set(sx, 7, sz); group.add(hull);
+          const deck = new THREE.Mesh(new THREE.BoxGeometry(wid * 1.12, 3, len * 1.02), shipMatB); deck.position.set(sx, 17, sz); group.add(deck);
+          if (carrier) { const isl = new THREE.Mesh(new THREE.BoxGeometry(22, 22, 60), shipMatA); isl.position.set(sx + wid * 0.3, 28, sz - len * 0.12); group.add(isl); }
+          else { const br = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.5, 18, len * 0.25), shipMatA); br.position.set(sx, 25, sz + len * 0.05); group.add(br); }
+        };
+        ship(2200, 5000, 480, 78, true); ship(1050, 5250, 250, 40, false); ship(3350, 5200, 260, 42, false); ship(1500, 4480, 240, 38, false); ship(2950, 4550, 250, 40, false); ship(2250, 5750, 220, 36, false);
+      };
+      if (AC.Ship && AC.CFG && AC.CFG.sea && AC.CFG.sea.shipTypes) {
+        try {
+          const fleet = [['cv', 2200, 5000, 1], ['cg', 1020, 5280, 1], ['ddg', 3430, 5220, 0], ['ddg', 1420, 4460, 0], ['ff', 2980, 4540, 0], ['ff', 2250, 5760, 0]];
+          for (let fi = 0; fi < fleet.length; fi++) {
+            const it = fleet[fi], T = AC.CFG.sea.shipTypes[it[0]]; if (!T) continue;
+            const oldCiws = T.ciws; T.ciws = it[3];
+            let s = null; try { s = new AC.Ship(it[0], { x: it[1], z: it[2] }, 'ally', 0); } finally { T.ciws = oldCiws; }
+            if (s && s.group) { s.heading = 0; s.group.rotation.y = 0; s.group.position.set(it[1], 0, it[2]); group.add(s.group); }
+          }
+        } catch (eShip) { buildFallbackShips(); }
+      } else { buildFallbackShips(); }
+      /* 第 151 轮：空气墙外陆地远处的高楼群（只放在陆地一侧，海上不放）。
+         低模方盒加窗格贴图与少量屋顶冠部，足够在远景中建立城市天际线氛围。 */
+      const towerMats = [0x81949b, 0x9aa9ac, 0xa7a39a, 0x6f8793].map(function (c) { return new THREE.MeshLambertMaterial({ color: c, map: towerTex }); });
+      const towerSpots = [];
+      const addTower = function (tx, tz, hw, hh, hd, matIdx) {
+        const gy = hAt(tx, tz); const m = new THREE.Mesh(new THREE.BoxGeometry(hw, hh, hd), towerMats[matIdx % towerMats.length]); m.position.set(tx, gy + hh / 2 + 2, tz); m.rotation.y = (vr() - 0.5) * 0.5; group.add(m);
+        if (hh > 140) { const cap = new THREE.Mesh(new THREE.BoxGeometry(hw * 0.55, hh * 0.10, hd * 0.55), towerMats[(matIdx + 1) % towerMats.length]); cap.position.set(tx, gy + hh + hh * 0.05 + 2, tz); cap.rotation.y = m.rotation.y; group.add(cap); }
+        towerSpots.push([tx, tz]);
+      };
+      const clusters = [[-7600, 0.255], [-2600, 0.275], [2800, 0.26], [8200, 0.245], [12800, 0.28]];
+      for (let cc = 0; cc < clusters.length; cc++) {
+        const cx0 = clusters[cc][0], ct0 = clusters[cc][1];
+        for (let k = 0; k < 13; k++) {
+          const tx = cx0 + (vr() - 0.5) * 1700, tt = ct0 + (vr() - 0.5) * 0.035, tz = coastZ(tx) - tt * DEPTH;
+          if (Math.hypot(tx, tz) < 9600) continue;   /* 确保在空气墙之外，不影响战区 */
+          addTower(tx, tz, 46 + vr() * 42, 95 + vr() * 165, 46 + vr() * 42, Math.floor(vr() * 4));
+        }
+      }
       group.frustumCulled = false; scene.add(group); this._islandGroup = group; this._coastGroup = group; this.islands = [];
       this.groundHeightAt = function (x, z) { const thisWorld = AC && AC.World; return (thisWorld && thisWorld.theater === 'coast') ? hAt(x, z) : 0; };
       return;

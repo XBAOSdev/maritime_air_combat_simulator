@@ -324,6 +324,7 @@
 
       canvas.addEventListener('mousedown', function (e) {
         if (AC.Touch && AC.Touch.isActive()) return;   // 触控模式：不请求指针锁定
+        if (AC.MP && AC.MP.Battle && AC.MP.Battle.isInputBlocked && AC.MP.Battle.isInputBlocked()) return;
         if (e.button === 0 && !self.pointerLocked && AC.Game && AC.Game.state === 'playing') {
           self.requestLock();
         }
@@ -343,6 +344,7 @@
       document.addEventListener('mousemove', function (e) {
         if (AC.Touch && AC.Touch.isActive()) return;   // 触控模式：摇杆由 15-touch.js 接管
         if (AC.Game && AC.Game.state !== 'playing') return;
+        if (AC.MP && AC.MP.Battle && AC.MP.Battle.isInputBlocked && AC.MP.Battle.isInputBlocked()) return;
 
         /* ---- 自由视角：鼠标改为转头 ----
            杆量必须同时归零 —— 否则"一边转头一边满舵盘旋"，
@@ -407,6 +409,7 @@
       document.addEventListener('mousedown', function (e) {
         if (AC.Touch && AC.Touch.isActive()) return;   // 触控模式：开火由触控按钮接管
         if (AC.Game && AC.Game.state !== 'playing') return;
+        if (AC.MP && AC.MP.Battle && AC.MP.Battle.isInputBlocked && AC.MP.Battle.isInputBlocked()) return;
         if (e.button === 0) self.input.fire = true;
         if (e.button === 2) self.input.missileFire = true;
         /* 【第 109 轮】中键：给当前锁定目标打"吊舱标记"（最高优先级）。
@@ -428,6 +431,7 @@
          键盘方向键/上下仍然固定为上=拉升（符合键位直觉）。 */
       document.addEventListener('keydown', function (e) {
         const code = e.code;
+        if (AC.MP && AC.MP.Battle && AC.MP.Battle.isInputBlocked && AC.MP.Battle.isInputBlocked()) return;
         self.keys[code] = true;
 
         if (code === 'ShiftLeft' || code === 'ShiftRight') self.input.burner = true;
@@ -494,6 +498,7 @@
       canvas.addEventListener('wheel', function (e) {
         if (AC.Touch && AC.Touch.isActive()) return;   // 触控模式：不做视场缩放
         if (AC.Game && AC.Game.state !== 'playing') return;
+        if (AC.MP && AC.MP.Battle && AC.MP.Battle.isInputBlocked && AC.MP.Battle.isInputBlocked()) return;
         e.preventDefault();
         self._wheelAccum -= e.deltaY;            // 上滚（deltaY<0）= 画面拉近
         const th = CFG.player.camera.zoom.stepThreshold;
@@ -2061,6 +2066,8 @@
 
     /* ================================================== 主更新 */
     update(dt, world, enemies) {
+      /* 第 151 轮：V 后视与 X 干扰弹同时按住时，用 keys 状态兜底维持，避免组合键被某个中间处理吞掉。 */
+      if (this.keys) { if (this.keys.KeyV) this.input.rearView = true; if (this.keys.KeyX) this.input.flare = true; }
       this._readInput(dt);
 
       /* 弹射中：位置由 18-sea 每帧写死，这里只更新相机与座舱。
