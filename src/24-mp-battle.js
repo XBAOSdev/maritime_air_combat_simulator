@@ -13,7 +13,7 @@
   'use strict';
   var B = {
     active: false, role: '', selfId: 'host', period: 'day',
-    remotes: {}, proxies: {}, sendAcc: 0, seq: 0, hostId: 'host', error: '', menuOpen: false, lats: { host: 0 }, rtt: {}, pingAcc: 0, pingSent: 0, aiSpawned: false, respawning: false, respawnEnd: 0, rev: 0, respawnGrace: 0, remoteRev: {}, supplyArmed: false, supplyWarned: false, killsBy: { host: 0 }, myKills: 0, avatars: {}, names: {}, timeBy: { host: 0 }, myTime: 0, _lastWall: 0, deathsBy: { host: 0 }, myDeaths: 0, scoreBy: { host: 0 }, myScore: 0, _escGuardUntil: 0, matchTime: 0, scoreboard: false, aiRespawnAt: {}, ciws: null, supplyZones: [{ x: -2300, z: -6000 }, { x: 2200, z: 5000 }], supplyRadius: 3600, _ciwsShots: [], _ciwsSeq: 0, _lastCiwsSeq: 0, locked: false, incoming: false, _ghostBullets: null, _ghostMissiles: null, _threatBy: {}, remoteShots: {}, pidIdentity: {}, records: {}, _idRestored: {}, pidFaction: {}
+    remotes: {}, proxies: {}, sendAcc: 0, seq: 0, hostId: 'host', error: '', menuOpen: false, lats: { host: 0 }, rtt: {}, pingAcc: 0, pingSent: 0, aiSpawned: false, respawning: false, respawnEnd: 0, rev: 0, respawnGrace: 0, remoteRev: {}, supplyArmed: false, supplyWarned: false, killsBy: { host: 0 }, myKills: 0, avatars: {}, names: {}, timeBy: { host: 0 }, myTime: 0, _lastWall: 0, deathsBy: { host: 0 }, myDeaths: 0, scoreBy: { host: 0 }, myScore: 0, _escGuardUntil: 0, matchTime: 0, scoreboard: false, aiRespawnAt: {}, ciws: null, supplyZones: [{ x: -2300, z: -6000 }, { x: 2200, z: 5000 }], supplyRadius: 3600, _ciwsShots: [], _ciwsSeq: 0, _lastCiwsSeq: 0, locked: false, incoming: false, _ghostBullets: null, _ghostMissiles: null, _threatBy: {}, remoteShots: {}, _playerThreats: {}, pidIdentity: {}, records: {}, _idRestored: {}, pidFaction: {}
   };
   function state() { return B; }
   function sec() { return AC.MP && AC.MP.state ? AC.MP.state() : null; }
@@ -29,6 +29,21 @@
     if (!S || !S.room || !S.room.players) return 'A';
     for (var i = 0; i < S.room.players.length; i++) if (S.room.players[i].id === id) return S.room.players[i].faction === 'B' ? 'B' : 'A';
     return 'A';
+  }
+  function playerTargetId(t) {
+    if (!t) return '';
+    if (t === AC.Player) return 'host';
+    var id = t.mpId || '';
+    if (!id || id.indexOf('npc_') === 0) return '';
+    return id;
+  }
+  function collectPlayerThreatInfo() {
+    var out = { lockId: '', mslIds: [] };
+    try {
+      if (AC.Player && AC.Player.locked && AC.Player.lockTarget) { var lid = playerTargetId(AC.Player.lockTarget); if (lid && lid !== B.selfId) out.lockId = lid; }
+      if (AC.Projectiles && AC.Projectiles.missiles) for (var i = 0; i < AC.Projectiles.missiles.length; i++) { var m = AC.Projectiles.missiles[i]; if (!m.active || m.owner !== 'player') continue; var tid = playerTargetId(m.target); if (tid && tid !== B.selfId) out.mslIds.push(tid); }
+    } catch (e) {}
+    return out;
   }
   function makeProxy(id, faction) {
     try {
@@ -76,8 +91,10 @@
     else { a.mesh.quaternion.copy(a._saveQ); }
     a.speed = st.speed;
     if (B.role === 'host') {
-      /* 房主权威：血量/死活由原版 applyDamage 决定（访客状态只喂位置）。 */
-      if (a.health <= 0 || a.dying || a.alive === false) { a.mesh.visible = false; } else { a.mesh.visible = true; }
+      /* 房主权威：死亡由原版 applyDamage 或访客上报的 alive=false（坠毁/主动死亡）共同决定；活着时血量仍以房主结算为准。 */
+      if (st.alive === false && a.mpId && a.mpId.indexOf('npc_') !== 0) { a.alive = false; a.health = 0; a.dying = true; a.mesh.visible = false; }
+      else if (a.health > 0 && !a.dying && a.alive !== false) { a.mesh.visible = true; a._mpEverAlive = true; }
+      else { a.mesh.visible = false; }
     } else {
       a.alive = !!st.alive; a.health = st.hp; a.mesh.visible = !!st.alive;
     }
@@ -173,7 +190,8 @@
           if (m.t !== 'mpp') return;
           B.recv = (B.recv || 0) + 1;
           if (m.av) B.avatars[id] = String(m.av); if (m.nm) B.names[id] = String(m.nm);
-          if (m.shotsB || m.shotsM) B.remoteShots[id] = { b: m.shotsB || [], m: m.shotsM || [] };
+          if (m.shotsB || m.shotsM || m.shotsF) B.remoteShots[id] = { b: m.shotsB || [], m: m.shotsM || [], f: m.shotsF || [] };
+          B._playerThreats[id] = { lockId: m.lockId || '', mslIds: Array.isArray(m.mslIds) ? m.mslIds : [] };
           if (m.idk) noteGuestIdentity(id, m.idk);
           B.remotes[id] = parseState(m.st);
           var rv = m.rv || 0;
@@ -221,20 +239,42 @@
       for (var ai = 0; ai < G.allies.length; ai++) pushNpc(G.allies[ai]);
     }
     /* 第 157 轮：把房主端原版 Projectiles 的子弹/导弹状态同步给访客做可视化；伤害仍在房主端结算。 */
-    var _bl = [], _ms = [], _G = AC.Game;
+    var _bl = [], _ms = [], _fl = [], _G = AC.Game;
+    if (AC.Projectiles && AC.Projectiles.flares) { for (var _fi = 0; _fi < AC.Projectiles.flares.length; _fi++) { var _ff = AC.Projectiles.flares[_fi]; if (!_ff.active) continue; _fl.push([Math.round(_ff.x), Math.round(_ff.y), Math.round(_ff.z), _ff.side === 'red' ? 1 : 0, Math.round((_ff.scale0 || 8) * 10) / 10]); if (_fl.length >= 140) break; } }
     if (AC.Projectiles && AC.Projectiles.bullets && _G) { for (var _bi = 0; _bi < AC.Projectiles.bullets.length; _bi++) { var _bb = AC.Projectiles.bullets[_bi]; if (!_bb.active) continue; _bl.push([Math.round(_bb.x * 10) / 10, Math.round(_bb.y * 10) / 10, Math.round(_bb.z * 10) / 10, Math.round(_bb.vx / 20), Math.round(_bb.vy / 20), Math.round(_bb.vz / 20), _bb.owner === 'enemy' ? 2 : (_bb.owner === 'ally' ? 1 : 0), _bb._mpCiws ? 1 : 0]); if (_bl.length >= 420) break; } }
     if (AC.Projectiles && AC.Projectiles.missiles) { for (var _mi = 0; _mi < AC.Projectiles.missiles.length; _mi++) { var _mm = AC.Projectiles.missiles[_mi]; if (!_mm.active) continue; _ms.push([Math.round(_mm.x), Math.round(_mm.y), Math.round(_mm.z), Math.round(_mm.dx * 1000) / 1000, Math.round(_mm.dy * 1000) / 1000, Math.round(_mm.dz * 1000) / 1000, _mm.owner === 'enemy' ? 2 : (_mm.owner === 'ally' ? 1 : 0), _mm.target === AC.Player ? 1 : 0]); } }
     /* 第 158 轮：合并各访客上传的本地原版投射物视图，让所有玩家都能看到其他人的机炮与导弹。 */
-    var _gbl = [], _gms = [];
+    var _gbl = [], _gms = [], _gfl = [];
     for (var _hc = 0; _hc < _bl.length; _hc++) if (_bl[_hc][7] === 1) _gbl.push(_bl[_hc]);
     for (var _rId in B.remoteShots) if (Object.prototype.hasOwnProperty.call(B.remoteShots, _rId)) {
       var _rs = B.remoteShots[_rId] || {};
       if (_rs.b) for (var _rb = 0; _rb < _rs.b.length; _rb++) { _gbl.push(_rs.b[_rb]); if (_bl.length < 420) _bl.push(_rs.b[_rb]); }
       if (_rs.m) for (var _rm = 0; _rm < _rs.m.length; _rm++) { _gms.push(_rs.m[_rm]); if (_ms.length < 12) _ms.push(_rs.m[_rm]); }
+      if (_rs.f) for (var _rf = 0; _rf < _rs.f.length; _rf++) { _gfl.push(_rs.f[_rf]); if (_fl.length < 140) _fl.push(_rs.f[_rf]); }
     }
     if (_gbl.length || _gms.length) applyHostWeaponVisuals(_gbl.slice(0, 420), _gms.slice(0, 12));
-    for (var _tid2 in B.proxies) if (Object.prototype.hasOwnProperty.call(B.proxies, _tid2) && _tid2.indexOf('npc_') !== 0) { var _px = B.proxies[_tid2], _lk = false, _inc = 0; if (_px && _px.alive !== false) { for (var _ei = 0; _ei < _G.enemies.length; _ei++) { var _en = _G.enemies[_ei]; if (_en && !_en.mpProxy && (_en.target === _px || _en.lockTarget === _px)) { _lk = true; break; } } for (var _mj = 0; _mj < _ms.length; _mj++) {} for (var _mk = 0; _mk < AC.Projectiles.missiles.length; _mk++) { var _mq = AC.Projectiles.missiles[_mk]; if (_mq.active && _mq.owner === 'enemy' && _mq.target === _px) _inc++; } } B._threatBy[_tid2] = { locked: _lk, incoming: _inc }; }
-    var msg = JSON.stringify({ t: 'mps', players: players, npcs: npcs, hostId: 'host', lats: B.lats, killsBy: B.killsBy, avatars: B.avatars, names: B.names, times: B.timeBy, deathsBy: B.deathsBy, scores: B.scoreBy, elapsed: B.matchTime, ciws: B._ciwsShots, ciwsPos: (B.ciws || []).map(function (c) { return [c.x, c.z, c.team]; }), bullets: _bl, missiles: _ms, threat: B._threatBy });
+    if (_gfl.length) applyHostFlareVisuals(_gfl.slice(0, 180)); else if (B._ghostFlareItems && B._ghostFlareItems.length) applyHostFlareVisuals([]);
+    /* 第 164 轮：威胁提示同时覆盖 AI 与玩家之间的锁定、导弹。访客上报自己的锁定目标与玩家导弹目标，房主汇总后按受害者广播。 */
+    var _threatBy = {}; B._threatBy = _threatBy; _threatBy.host = { locked: false, incoming: 0 };
+    for (var _tid2 in B.proxies) if (Object.prototype.hasOwnProperty.call(B.proxies, _tid2) && _tid2.indexOf('npc_') !== 0) {
+      var _px = B.proxies[_tid2], _lk = false, _inc = 0;
+      if (_px && _px.alive !== false && _px.health > 0) {
+        var _guestTeam = playerFaction(S, _tid2), _allAi = (G.allies || []).concat(G.enemies || []);
+        for (var _ei = 0; _ei < _allAi.length; _ei++) { var _en = _allAi[_ei]; if (!_en || _en.mpProxy) continue; var _et = _en._mpTeam || (_en.isAlly ? 'A' : 'B'); if (_et === _guestTeam) continue; if (_en.target === _px || _en.lockTarget === _px) { _lk = true; break; } }
+        if (AC.Projectiles && AC.Projectiles.missiles) for (var _mk = 0; _mk < AC.Projectiles.missiles.length; _mk++) { var _mq = AC.Projectiles.missiles[_mk]; if (_mq.active && _mq.target === _px) _inc++; }
+      }
+      _threatBy[_tid2] = { locked: _lk, incoming: _inc };
+    }
+    function addPlayerThreat(shooterId, info) {
+      if (!info) return; var lt = info.lockId;
+      if (lt && (lt === 'host' || B.proxies[lt]) && lt !== shooterId) { if (!_threatBy[lt]) _threatBy[lt] = { locked: false, incoming: 0 }; _threatBy[lt].locked = true; }
+      var arr = info.mslIds || [];
+      for (var _t = 0; _t < arr.length; _t++) { var tid = arr[_t]; if (tid === shooterId || !(tid === 'host' || B.proxies[tid])) continue; if (!_threatBy[tid]) _threatBy[tid] = { locked: false, incoming: 0 }; _threatBy[tid].incoming++; }
+    }
+    addPlayerThreat('host', collectPlayerThreatInfo());
+    for (var _ptid in B._playerThreats) if (Object.prototype.hasOwnProperty.call(B._playerThreats, _ptid)) addPlayerThreat(_ptid, B._playerThreats[_ptid]);
+    B.locked = !!(_threatBy.host && _threatBy.host.locked); B.incoming = !!(_threatBy.host && _threatBy.host.incoming > 0);
+    var msg = JSON.stringify({ t: 'mps', players: players, npcs: npcs, hostId: 'host', lats: B.lats, killsBy: B.killsBy, avatars: B.avatars, names: B.names, times: B.timeBy, deathsBy: B.deathsBy, scores: B.scoreBy, elapsed: B.matchTime, ciws: B._ciwsShots, ciwsPos: (B.ciws || []).map(function (c) { return [c.x, c.z, c.team]; }), bullets: _bl, missiles: _ms, flares: _fl, threat: B._threatBy });
     for (var pid in S.links) {
       if (!Object.prototype.hasOwnProperty.call(S.links, pid)) continue;
       var l = S.links[pid];
@@ -253,7 +293,7 @@
       if (m.t !== 'mps' || !m.players) return;
       if (m.lats) B.lats = m.lats;
       if (m.avatars) B.avatars = m.avatars; if (m.names) B.names = m.names;
-      if (m.killsBy && m.killsBy[B.selfId] != null) B.myKills = m.killsBy[B.selfId];
+      if (m.killsBy) { B.killsBy = m.killsBy; if (m.killsBy[B.selfId] != null) B.myKills = m.killsBy[B.selfId]; }
       if (m.times) { B.timeBy = m.times; if (m.times[B.selfId] != null) B.myTime = m.times[B.selfId]; }
       if (m.deathsBy) { B.deathsBy = m.deathsBy; if (m.deathsBy[B.selfId] != null) B.myDeaths = m.deathsBy[B.selfId]; }
       if (m.scores) { B.scoreBy = m.scores; if (m.scores[B.selfId] != null) B.myScore = m.scores[B.selfId]; }
@@ -261,6 +301,7 @@
       if (m.players || m.npcs || m.missiles) B._mapSnap = m;
       if (m.ciwsPos) B._deployCiws = m.ciwsPos;
       if (m.bullets || m.missiles) applyHostWeaponVisuals(m.bullets || [], m.missiles || []);
+      if (m.flares) applyHostFlareVisuals(m.flares);
       if (m.threat && m.threat[B.selfId]) { B.locked = !!m.threat[B.selfId].locked; B.incoming = (m.threat[B.selfId].incoming || 0) > 0; } else { B.locked = false; B.incoming = false; }
       updateThreatHud();
       if (m.ciws) spawnGuestCiwsTracers(m.ciws);
@@ -351,44 +392,70 @@
   function clearHostWeaponVisuals() {
     if (B._ghostBullets && B._ghostBullets.parent) B._ghostBullets.parent.remove(B._ghostBullets);
     if (B._ghostMissiles && B._ghostMissiles.parent) B._ghostMissiles.parent.remove(B._ghostMissiles);
-    B._ghostBullets = null; B._ghostMissiles = null;
+    if (B._ghostFlares && B._ghostFlares.parent) B._ghostFlares.parent.remove(B._ghostFlares);
+    B._ghostBullets = null; B._ghostMissiles = null; B._ghostFlares = null; B._ghostBulletMeshes = []; B._ghostMissileMeshes = []; B._ghostFlareItems = [];
+  }
+  /* 第 164 轮：同步弹道不再画细线，而是直接克隆原版 Projectiles 的子弹网格与导弹网格，保证两端视觉一致且足够可见。 */
+  function ensureGhostBulletPool() {
+    if (B._ghostBullets) return B._ghostBullets;
+    if (!AC.Projectiles || !AC.Projectiles.bullets || !AC.Projectiles.bullets[0] || !THREE) return null;
+    var src = AC.Projectiles.bullets[0].mesh, grp = new THREE.Group(); B._ghostBulletMeshes = [];
+    if (!B._ghostBulletMats) B._ghostBulletMats = [AC.Projectiles.matPlayer, AC.Projectiles.matAlly, AC.Projectiles.matEnemy];
+    for (var i = 0; i < 420; i++) { var m = new THREE.Mesh(src.geometry, B._ghostBulletMats[0]); m.visible = false; m.frustumCulled = false; grp.add(m); B._ghostBulletMeshes.push(m); }
+    grp.frustumCulled = false; AC.Game.scene.add(grp); B._ghostBullets = grp; return grp;
+  }
+  function ensureGhostMissilePool() {
+    if (B._ghostMissiles) return B._ghostMissiles;
+    if (!AC.Projectiles || !AC.Projectiles.missiles || !AC.Projectiles.missiles[0] || !THREE) return null;
+    var src = AC.Projectiles.missiles[0].mesh, grp = new THREE.Group(); B._ghostMissileMeshes = [];
+    for (var i = 0; i < 14; i++) { var m = src.clone(true); m.visible = false; m.frustumCulled = false; grp.add(m); B._ghostMissileMeshes.push(m); }
+    grp.frustumCulled = false; AC.Game.scene.add(grp); B._ghostMissiles = grp; return grp;
   }
   function applyHostWeaponVisuals(bullets, missiles) {
     if (!THREE || !AC.Game || !AC.Game.scene) return;
-    var scene = AC.Game.scene;
-    /* 子弹统一为一次 LineSegments：每条两点，长度按速度向量约 32m 的曳光，颜色按 owner 分三色。 */
-    if (!B._ghostBullets) {
-      var bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(840 * 3), 3)); bg.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(840 * 3), 3));
-      var bm = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false });
-      B._ghostBullets = new THREE.LineSegments(bg, bm); B._ghostBullets.frustumCulled = false; scene.add(B._ghostBullets);
+    var bgrp = ensureGhostBulletPool(); var bms = B._ghostBulletMeshes || [];
+    if (bgrp) {
+      var mats = B._ghostBulletMats || [];
+      for (var i = 0; i < bms.length; i++) {
+        var m = bms[i]; if (i >= bullets.length) { m.visible = false; continue; }
+        var x = bullets[i], vx = x[3], vy = x[4], vz = x[5], l = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1;
+        m.material = mats[x[6] || 0] || mats[0]; m.visible = true; m.position.set(x[0], x[1], x[2]);
+        m.lookAt(x[0] + vx / l, x[1] + vy / l, x[2] + vz / l); m.scale.set(1, 1, x[7] === 1 ? 30 : 24);
+      }
     }
-    var bgm = B._ghostBullets.geometry, bp = bgm.attributes.position.array, bc = bgm.attributes.color.array, vCount = 0;
-    for (var i = 0; i < bullets.length && vCount < 840; i++) {
-      var x = bullets[i]; var fl = Math.sqrt(x[3] * x[3] + x[4] * x[4] + x[5] * x[5]) || 1; var tl = 42;
-      bp[vCount * 3] = x[0]; bp[vCount * 3 + 1] = x[1]; bp[vCount * 3 + 2] = x[2];
-      bp[vCount * 3 + 3] = x[0] - x[3] / fl * tl; bp[vCount * 3 + 4] = x[1] - x[4] / fl * tl; bp[vCount * 3 + 5] = x[2] - x[5] / fl * tl;
-      var col = x[6] === 2 ? [1.0, 0.45, 0.30] : (x[6] === 1 ? [0.55, 0.95, 1.0] : [1.0, 0.88, 0.45]);
-      bc[vCount * 3] = col[0]; bc[vCount * 3 + 1] = col[1]; bc[vCount * 3 + 2] = col[2]; bc[vCount * 3 + 3] = col[0] * 0.55; bc[vCount * 3 + 4] = col[1] * 0.55; bc[vCount * 3 + 5] = col[2] * 0.55; vCount += 2;
+    var mgrp = ensureGhostMissilePool(); var mms = B._ghostMissileMeshes || [];
+    if (mgrp) {
+      for (var j = 0; j < mms.length; j++) {
+        var mm = mms[j]; if (j >= missiles.length) { mm.visible = false; continue; }
+        var q = missiles[j], dx = q[3], dy = q[4], dz = q[5], dl = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+        mm.visible = true; mm.position.set(q[0], q[1], q[2]); mm.lookAt(q[0] + dx / dl, q[1] + dy / dl, q[2] + dz / dl);
+        mm.traverse(function (ch) { if (ch.isMesh) ch.visible = true; });
+        try { if (AC.Effects && AC.Effects.missileTrail) AC.Effects.missileTrail({ x: q[0], y: q[1], z: q[2] }, q[3], q[4], q[5], false); } catch (e) {}
+      }
     }
-    bgm.setDrawRange(0, vCount); bgm.attributes.position.needsUpdate = true; bgm.attributes.color.needsUpdate = true; bsSetAttr(bgm, 'position', bp); bsSetAttr(bgm, 'color', bc);
-    /* 导弹：每次快照重建少量锥体 + 尾迹线（最多 12 枚），可视即可。 */
-    if (B._ghostMissiles) scene.remove(B._ghostMissiles);
-    var mg = new THREE.Group(); var up = new THREE.Vector3(0, 1, 0);
-    for (var j = 0; j < missiles.length && j < 12; j++) {
-      var m = missiles[j]; var dir = new THREE.Vector3(m[3], m[4], m[5]).normalize();
-      var cMat = new THREE.MeshBasicMaterial({ color: m[6] === 2 ? 0xff7a4a : 0xbfeeff });
-      var cone = new THREE.Mesh(new THREE.ConeGeometry(1.6, 8, 6), cMat); cone.position.set(m[0], m[1], m[2]); cone.quaternion.setFromUnitVectors(up, dir); mg.add(cone);
-      var tail = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(m[0], m[1], m[2]), new THREE.Vector3(m[0] - dir.x * 80, m[1] - dir.y * 80, m[2] - dir.z * 80)]), new THREE.LineBasicMaterial({ color: m[6] === 2 ? 0xffb17a : 0xaee8ff, transparent: true, opacity: 0.65 })); mg.add(tail);
-    }
-    if (mg.children.length) { B._ghostMissiles = mg; scene.add(mg); } else B._ghostMissiles = null;
   }
-  function bsSetAttr(geom, name, arr) { if (geom.attributes[name]) geom.attributes[name].needsUpdate = true; }
-
+  function ensureGhostFlareGroup() { if (B._ghostFlares) return B._ghostFlares; if (!THREE || !AC.Game || !AC.Game.scene) return null; B._ghostFlares = new THREE.Group(); B._ghostFlares.frustumCulled = false; B._ghostFlareItems = []; AC.Game.scene.add(B._ghostFlares); return B._ghostFlares; }
+  function applyHostFlareVisuals(list) {
+    var grp = ensureGhostFlareGroup(); if (!grp) return;
+    var items = B._ghostFlareItems; if (!AC.Projectiles) return;
+    while (items.length < Math.min(180, list.length)) {
+      var mat = (list[items.length][3] === 1 && AC.Projectiles.matFlareRed) ? AC.Projectiles.matFlareRed : (AC.Projectiles.matFlareBlue || AC.Projectiles.matFlareRed);
+      if (!mat) break;
+      var sp = new THREE.Sprite(mat); sp.visible = false; grp.add(sp); items.push(sp);
+    }
+    for (var i = 0; i < items.length; i++) {
+      var sp = items[i]; if (i >= list.length) { sp.visible = false; continue; }
+      var f = list[i]; var mat2 = (f[3] === 1 && AC.Projectiles.matFlareRed) ? AC.Projectiles.matFlareRed : (AC.Projectiles.matFlareBlue || AC.Projectiles.matFlareRed);
+      if (mat2) sp.material = mat2;
+      sp.visible = true; sp.position.set(f[0], f[1], f[2]); var sc = f[4] || 8; sp.scale.set(sc, sc, 1);
+    }
+  }
   function collectLocalWeapons() {
     var bl = [], ms = [];
     if (AC.Projectiles && AC.Projectiles.bullets) { for (var i = 0; i < AC.Projectiles.bullets.length && bl.length < 180; i++) { var x = AC.Projectiles.bullets[i]; if (!x.active) continue; bl.push([Math.round(x.x * 10) / 10, Math.round(x.y * 10) / 10, Math.round(x.z * 10) / 10, Math.round(x.vx / 20), Math.round(x.vy / 20), Math.round(x.vz / 20), x.owner === 'enemy' ? 2 : (x.owner === 'ally' ? 1 : 0), 0]); } }
     if (AC.Projectiles && AC.Projectiles.missiles) { for (var j = 0; j < AC.Projectiles.missiles.length && ms.length < 12; j++) { var m = AC.Projectiles.missiles[j]; if (!m.active) continue; ms.push([Math.round(m.x), Math.round(m.y), Math.round(m.z), Math.round(m.dx * 1000) / 1000, Math.round(m.dy * 1000) / 1000, Math.round(m.dz * 1000) / 1000, m.owner === 'enemy' ? 2 : (m.owner === 'ally' ? 1 : 0), 0]); } }
-    return { b: bl, m: ms };
+    var fl = []; if (AC.Projectiles && AC.Projectiles.flares) { for (var k = 0; k < AC.Projectiles.flares.length && fl.length < 96; k++) { var q = AC.Projectiles.flares[k]; if (!q.active) continue; fl.push([Math.round(q.x), Math.round(q.y), Math.round(q.z), q.side === 'red' ? 1 : 0, Math.round((q.scale0 || 8) * 10) / 10]); } }
+    return { b: bl, m: ms, f: fl };
   }
 
   /* 第 153 轮：把房主近防炮最近发射的曳光弹以极短寿命 Line 同步到访客画面。 */
@@ -560,7 +627,7 @@
     var invBtn = document.getElementById('mpMenuInvite'); if (invBtn) invBtn.style.display = B.role === 'host' ? '' : 'none';
   }
   function setupMenuState() {
-    B.menuOpen = false; B.lats = { host: 0 }; B.rtt = {}; B.pingAcc = 0; B.pingSent = 0; B.supplyArmed = false; B.supplyWarned = false; B.killsBy = { host: 0 }; B.myKills = 0; B.spawnPlaced = false; B.avatars = {}; B.names = {}; B.timeBy = { host: 0 }; B.myTime = 0; B._lastWall = 0; B._lastNetHp = null; B.deathsBy = { host: 0 }; B.myDeaths = 0; B.scoreBy = { host: 0 }; B.myScore = 0; B._escGuardUntil = 0; B.matchTime = 0; B.scoreboard = false; B.aiRespawnAt = {}; B.ciws = null; B._ciwsShots = []; B._ciwsSeq = 0; B._lastCiwsSeq = 0; B.locked = false; B.incoming = false; B._threatPrev = { locked: false, incoming: false }; B._ghostBullets = null; B._ghostMissiles = null; B._threatBy = {}; B.remoteShots = {}; B.pidIdentity = {}; B.records = {}; B._idRestored = {}; B.pidFaction = {};
+    B.menuOpen = false; B.lats = { host: 0 }; B.rtt = {}; B.pingAcc = 0; B.pingSent = 0; B.supplyArmed = false; B.supplyWarned = false; B.killsBy = { host: 0 }; B.myKills = 0; B.spawnPlaced = false; B.avatars = {}; B.names = {}; B.timeBy = { host: 0 }; B.myTime = 0; B._lastWall = 0; B._lastNetHp = null; B.deathsBy = { host: 0 }; B.myDeaths = 0; B.scoreBy = { host: 0 }; B.myScore = 0; B._escGuardUntil = 0; B.matchTime = 0; B.scoreboard = false; B.aiRespawnAt = {}; B.ciws = null; B._ciwsShots = []; B._ciwsSeq = 0; B._lastCiwsSeq = 0; B.locked = false; B.incoming = false; B._threatPrev = { locked: false, incoming: false }; B._ghostBullets = null; B._ghostMissiles = null; B._threatBy = {}; B.remoteShots = {}; B._playerThreats = {}; B.pidIdentity = {}; B.records = {}; B._idRestored = {}; B.pidFaction = {};
     ensureMenu(); ensureExtras(); var m = document.getElementById('mpMatchMenu'); if (m) m.classList.add('hidden'); var sb0 = document.getElementById('mpScoreboard'); if (sb0) sb0.classList.add('hidden'); var tm0 = document.getElementById('mpTopTimer'); if (tm0) { tm0.textContent = ''; tm0.style.display = 'block'; }
     var tp = document.getElementById('tcPause'); if (tp && !tp._mpOld) { tp._mpOld = tp.textContent; tp.textContent = '☰ 菜单'; }
   }
@@ -1063,7 +1130,7 @@
       for (var _did in B.proxies) if (Object.prototype.hasOwnProperty.call(B.proxies, _did) && _did.indexOf('npc_') !== 0) {
         var _da = B.proxies[_did]; if (!_da) continue;
         var _deadNow = (_da.health <= 0 || _da.dying || _da.alive === false);
-        if (_deadNow && !_da._netDead) { _da._netDead = true; B.deathsBy[_did] = (B.deathsBy[_did] || 0) + 1; }
+        if (_deadNow && !_da._netDead) { _da._netDead = true; if (_da._mpEverAlive) B.deathsBy[_did] = (B.deathsBy[_did] || 0) + 1; }
         else if (!_deadNow && _da._netDead) { _da._netDead = false; }
       }
     }
@@ -1076,7 +1143,8 @@
       else if (S.hostLink && S.hostLink.fast && S.hostLink.fast.readyState === 'open') {
         try {
           var _gwl = collectLocalWeapons();
-          S.hostLink.fast.send(JSON.stringify({ t: 'mpp', st: playerState(), rv: B.rev, av: myAvatarUrl(), nm: myNickName(), idk: myIdentity(), shotsB: _gwl.b, shotsM: _gwl.m }));
+          var _gpt = collectPlayerThreatInfo();
+          S.hostLink.fast.send(JSON.stringify({ t: 'mpp', st: playerState(), rv: B.rev, av: myAvatarUrl(), nm: myNickName(), idk: myIdentity(), shotsB: _gwl.b, shotsM: _gwl.m, shotsF: _gwl.f, lockId: _gpt.lockId, mslIds: _gpt.mslIds }));
         } catch (e) {}
       }
     }

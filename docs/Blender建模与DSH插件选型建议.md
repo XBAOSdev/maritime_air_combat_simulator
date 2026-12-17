@@ -1,6 +1,6 @@
 # Blender 建模与 DSH 插件选型建议
 
-调研时间：2026-12-17 20:21（Asia/Shanghai）。本轮只调研和推荐，没有安装、启用或配置任何 DSH 插件或 Blender 扩展，没有生成模型，没有改游戏代码，版本仍为 v3.8.62_2026-12-16。
+调研时间：2026-12-17 20:21（Asia/Shanghai）；安装记录更新时间：2026-12-17 20:28。首轮只调研和推荐，没有安装插件。用户随后选定 sixtysevenlf 的 dsh-blender-plugin，实际安装稳定版 3.0.6 与配套 Blender 扩展的结果见文末；未生成模型，没有改游戏代码，版本仍为 v3.8.62_2026-12-16。
 
 ## 结论
 
@@ -26,7 +26,7 @@
 3. 已经准备使用 Blender 官方 MCP Add-on，再考虑 XuezuoYS 的桥接。它多一层 Python 环境自动安装，不能当成只装一个 npm 包就结束。
 4. sweetpoints 仅用于愿意承担实验风险的轻量无头尝试，不作为默认选择。
 
-第一轮只选一套主桥接，避免同时启用两套会操作 Blender 的扩展。用户查看链接并明确选择后，再进行安装、授权和本机冒烟验证；安装外部 DSH 插件或 Blender 扩展前应另行确认。
+第一轮只选一套主桥接，避免同时启用两套会操作 Blender 的扩展。用户已明确选择 sixtysevenlf 的 dsh-blender-plugin，因此本轮只安装这一套的稳定版和配套扩展，未安装其他候选；实际结果见文末。
 
 ## 前端读取与打包路线
 
@@ -51,7 +51,18 @@
 
 ## 验证与资产底线
 
-- 本轮已验证：三份必读文件已读；无待处理的旧请求；本机 Blender 5.3.1 可无头启动并执行只读 `bpy`；工厂启动下有 glTF 2.0 导出；DSH 运行时版本与 npm 发布元数据已核对。
-- 本轮未验证：任何候选插件在本机的安装、启用、权限、兼容性和实际建模效果；Blender 5.3.1 与候选插件的真实配合；GLB 经适配后在桌面和手机上的显示、性能、包体大小及平台上传；任何模型替换后的单人与多人回归。
+- 调研阶段已验证：三份必读文件已读；无待处理的旧请求；本机 Blender 5.3.1 可无头启动并执行只读 `bpy`；工厂启动下有 glTF 2.0 导出；DSH 运行时版本与 npm 发布元数据已核对。
+- 调研阶段尚未验证，其中安装与连接部分已在文末补验：候选插件在本机的安装、启用和权限；选定的 3.0.6 与本机 Blender 5.3.1 的真实连接；实际建模、渲染、导出效果；GLB 经适配后在桌面和手机上的显示、性能、包体大小及平台上传；任何模型替换后的单人与多人回归。其他候选未安装、未验证。
 - 只使用本项目自有或原创生成的网格、贴图与说明图，不下载第三方模型或素材包来补资产。插件即使提供 CC0 检索也保持关闭，除非项目规则另行明确允许。
 - 首个试点建议选体量小、边界清楚且不牵动飞控与命中的原创资产，先打通从 `.blend` 到导出、前端读取、单人与多人共用、昼夜与材质档、移动端性能和成品同步的整条链路，再扩展到机体和完整地图。
+
+## 安装与验收结果
+
+用户于 2026-12-17 20:26 选定 [sixtysevenlf/dsh-blender-plugin](https://github.com/sixtysevenlf/dsh-blender-plugin)。按仓库当前 npm 标签安装稳定版 `dsh-blender-plugin@3.0.6`，没有安装 `3.1.0-alpha.1`。
+
+- DSH 侧：通过插件管理器安装，返回 `enabled: true`、`application: applied`。Desktop 配置的依赖已是 `dsh-blender-plugin: 3.0.6`，bundle 列表已包含 `dsh-blender-plugin`。当前会话已动态注册直连、场景、计划、作业、事务等 `blender_rt_*` 与 `blender_viewport` 工具，以及 `blender-modeling` 技能；后端报告插件 v3.0.6，运行时文件哈希与磁盘一致。
+- Blender 侧：安装 npm 包内随附的 `addon/dsh_blender_bridge.zip`。其 SHA-256 为 `3d08939f2fc0efe1d744887f928140a4d7333a88965c9e564058298042b43684`，与 GitHub `v3.0.6` 的 `SHA256SUMS` 一致。使用 Blender 5.3.1 自带的 `extension install-file -r user_default -e` 安装并启用，落在当前用户的 `AppData\Roaming\Blender Foundation\Blender\5.3\scripts\addons\dsh_blender_bridge`，同时更新了该用户的 `userpref.blend`。
+- 联调验收：新启动一个空白 GUI Blender 实例并自动连接，后端监听 `127.0.0.1:9877`，addon 监听 `127.0.0.1:9876`。`blender_viewport(op="doctor")` 返回 `kind: "ok"` 和“通道健康：TCP + ping + bpy 往返都通”；`get_addon_info` 报告 Blender 5.3.1、DSH Blender Bridge 1.11、协议 11。只读 `bpy` 查询返回默认场景 `Scene`、3 个对象、未保存文件路径，没有改动场景。
+- 隐私与素材开关：`get_telemetry_consent` 返回 `false`。PolyHaven、Hyper3D、Sketchfab、Poly Pizza、Hunyuan3D 五个在线素材集成均为关闭状态，15 条相关命令被挡住；后续不启用这些素材源。
+
+已验证插件已安装、启用且本机连接可用。尚未验证 DSH 重启后的持久加载、实际建模、渲染、导出与前端读取；本轮未生成模型，也未改项目源码或游戏版本。测试用 GUI Blender 由本轮打开并保持连接，可直接继续使用；若它被关闭，可用 `blender_viewport(op="launch")` 重新拉起并连接。
