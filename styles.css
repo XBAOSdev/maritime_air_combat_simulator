@@ -2998,3 +2998,10 @@ body.mp-deploy-on #kbHints, body.mp-deploy-on #touchLayer, body.mp-deploy-on #tc
 .mpr-mapcard[data-map]:disabled { cursor: default; }
 .mpr-mapcard[data-map]:not(.on) { opacity: .62; border-color: rgba(217,177,102,.28); background: rgba(217,177,102,.025); }
 .mpr-mapcard[data-map].on { opacity: 1; }
+
+/* 第 173 轮：Blender 高清地图标签，名称过长时可自动换行 */
+.mp-map-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; line-height: 1.25; }
+.mp-map-tag, .mpr-map-tag { display: inline-flex; align-items: center; font-size: .66em; line-height: 1.15; font-weight: 500; letter-spacing: .03em; padding: 2px 5px; border: 1px solid rgba(227,193,125,.55); border-radius: 3px; color: #e9cf97; background: rgba(227,193,125,.10); white-space: nowrap; }
+.mpr-mapmeta strong { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.mpr-map-tag { font-size: 9px; padding: 1px 4px; }
+@media (max-width: 480px) { .mp-map-name { font-size: 12px; } .mp-map-tag { flex-basis: auto; } }

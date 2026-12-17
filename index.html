@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>XBAOS海上空战模拟</title>
-<link rel="stylesheet" href="styles.css?v=3.8.72">
+<link rel="stylesheet" href="styles.css?v=3.8.75">
 <!-- B站 Toy JS SDK：只在 B站 /toy/<slug>/ 页面里由平台真正可用。
      【第 52 轮】改成**按环境条件注入**：
        本地（file:// / localhost / 127.0.0.1 / ?local=1 / localStorage.ac3d_local=1）
@@ -90,7 +90,7 @@
 
         <!-- 版本号与日期：语义化版本 vMAJOR.MINOR.PATCH_YYYY-MM-DD，钉在面板左上角。
              改版必须同步这里（规则见项目 MEMORY.md「版本号」一节）。 -->
-        <span class="lb-ver lb-ver-corner" id="lbVer">v3.8.74_2026-12-16</span>
+        <span class="lb-ver lb-ver-corner" id="lbVer">v3.8.75_2026-12-17</span>
 
         <!-- ---------------- 顶部正中：品牌 / 主标题 / 副标题 ---------------- -->
         <header class="lb-head">
@@ -171,6 +171,10 @@
               <button class="mp-map on" type="button" data-map="air" aria-pressed="true">
                 <img class="mp-map-img" src="assets/img/mode-air.jpg" alt="经典群岛战场预览" draggable="false">
                 <span class="mp-map-name">经典群岛</span>
+              </button>
+              <button class="mp-map" type="button" data-map="bay" aria-pressed="false">
+                <img class="mp-map-img" src="assets/img/bay.jpg" alt="新月湾战场预览" draggable="false">
+                <span class="mp-map-name">新月湾<span class="mp-map-tag">Blender高清地图</span></span>
               </button>
             </div>
           </section>
@@ -320,7 +324,7 @@
               <h3 class="mpr-h">地图</h3>
               <button class="mpr-mapcard on" type="button" data-map="bay" aria-pressed="true">
                 <img src="assets/img/bay.jpg" alt="新月湾地图预览" draggable="false">
-                <div class="mpr-mapmeta"><strong>新月湾</strong><span>月牙形海湾、陆上航空基地与东部海上锚地，两阵营各设补给圈</span></div>
+                <div class="mpr-mapmeta"><strong>新月湾<span class="mpr-map-tag">Blender高清地图</span></strong><span>月牙形海湾、陆上航空基地与东部海上锚地，两阵营各设补给圈</span></div>
               </button>
               <button class="mpr-mapcard" type="button" data-map="coast" aria-pressed="false">
                 <img src="assets/img/mp-coast.jpg" alt="海岸线地图预览" draggable="false">
@@ -1048,6 +1052,7 @@
       mpSel.period = 'day';
       mpSel.dev = false;
       mpRender();
+      if (AC.MapAssets && AC.MapRegistry && AC.MapRegistry.enabled('bay')) { try { AC.MapAssets.preload('bay').catch(function(){}); } catch (e0) {} }
       AC.Lobby.closeSheets();
       /* 手机端：在「开始任务」这一次点击里就请求横屏 + 全屏。
          横屏没成功的话，rotateOverlay 会在这张选择页上提示
@@ -1060,6 +1065,20 @@
       AC.Audio.uiClick();
       if (AC.LanTest && AC.LanTest.reset) AC.LanTest.reset();
       if (AC.Game && AC.Game.quitToMenu) AC.Game.quitToMenu();   // 内含回竖屏 / 退全屏
+    }
+
+    function startSelectedModeMap() {
+      if (!mpStartBtn) return;
+      if (mpSel.theater === 'bay' && AC.MapAssets && !AC.MapAssets.ready('bay')) {
+        if (mpStartBtn._loadingBay) return;
+        mpStartBtn._loadingBay = true; var oldLabel = mpStartBtn.textContent; mpStartBtn.disabled = true; mpStartBtn.textContent = '正在加载地图…';
+        AC.MapAssets.preload('bay').then(function (ok) {
+          mpStartBtn._loadingBay = false; mpStartBtn.disabled = false; mpStartBtn.textContent = oldLabel;
+          if (ok && mpSel.tab === 'solo' && mpSel.theater === 'bay') AC.Game.startGame(mpSel.period, mpSel.theater);
+        }, function () { mpStartBtn._loadingBay = false; mpStartBtn.disabled = false; mpStartBtn.textContent = oldLabel; if (AC.MP && AC.MP.toast) AC.MP.toast('地图加载失败，请重试'); });
+        return;
+      }
+      AC.Game.startGame(mpSel.period, mpSel.theater);
     }
 
     var btnStartEl = document.getElementById('btnStart');
@@ -1078,7 +1097,8 @@
           e.preventDefault();
           AC.Audio.uiClick();
           var t = this.getAttribute('data-map');
-          if (t === 'air' || t === 'sea') mpSel.theater = t;
+          if (t === 'air' || t === 'sea' || t === 'bay') mpSel.theater = t;
+          if (t === 'bay' && AC.MapAssets && AC.MapRegistry && AC.MapRegistry.enabled('bay')) { try { AC.MapAssets.preload('bay').catch(function(){}); } catch (e) {} }
           mpRender();
         });
       }
@@ -1135,7 +1155,7 @@
         e.preventDefault();
         if (mpSel.tab !== 'solo') return;
         AC.Audio.uiConfirm();
-        AC.Game.startGame(mpSel.period, mpSel.theater);
+        startSelectedModeMap();
       });
       /* Esc：整页选择态 → 回大厅。捕获阶段抢先，别让 Player 的 Esc 吃掉。 */
       window.addEventListener('keydown', function (e) {
