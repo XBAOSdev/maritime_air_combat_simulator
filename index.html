@@ -72,6 +72,7 @@
 <div id="app">
   <!-- WebGL 场景 -->
   <canvas id="gl"></canvas>
+  <div id="mpTags" aria-hidden="true"></div>
   <!-- HUD 覆盖层（Canvas2D 绘制，不吃 WebGL 的渲染预算） -->
   <canvas id="hud"></canvas>
 
@@ -89,7 +90,7 @@
 
         <!-- 版本号与日期：语义化版本 vMAJOR.MINOR.PATCH_YYYY-MM-DD，钉在面板左上角。
              改版必须同步这里（规则见项目 MEMORY.md「版本号」一节）。 -->
-        <span class="lb-ver lb-ver-corner" id="lbVer">v3.8.31_2026-12-16</span>
+        <span class="lb-ver lb-ver-corner" id="lbVer">v3.8.41_2026-12-16</span>
 
         <!-- ---------------- 顶部正中：品牌 / 主标题 / 副标题 ---------------- -->
         <header class="lb-head">
@@ -875,8 +876,9 @@
 <script src="src/18-sea.js"></script>
 <script src="src/19-display.js"></script>
     <script src="src/20-lantest.js"></script>
-    <script src="src/21-mp-room.js?v=3.8.24"></script>
-    <script src="src/24-mp-battle.js?v=3.8.31"></script>
+    <script src="src/21-mp-room.js?v=3.8.37"></script>
+    <script src="src/24-mp-battle.js?v=3.8.41"></script>
+    <script src="src/25-mp-tags.js?v=3.8.39"></script>
 
 <script>
 (function () {

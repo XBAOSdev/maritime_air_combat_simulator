@@ -903,6 +903,8 @@
   }
 
   function nickname() { return (_profile && _profile.nickname) || ''; }
+  function avatar() { return (_profile && _profile.avatar) || ''; }
+  function userKey() { return _profile && (_profile.toyOpenId || _profile.openId || _profile.uid || _profile.mid || '') || ''; }
 
   /* ------------------------------------------------------------ 导出 */
   AC.Toy = {
@@ -915,6 +917,8 @@
     retry: retry,                      // 自愈：重新等 SDK + 重新探测（排行榜打开/刷新时调用）
     isAuthed: function () { return _authState === 'ok'; },
     nickname: nickname,
+    avatar: avatar,
+    userKey: userKey,
     containerState: function () { return _containerState; },
     /* 容器安全区（CSS px）。Web 端 / 旧客户端恒为全 0，按普通浏览器布局即可。 */
     safeArea: safeArea,

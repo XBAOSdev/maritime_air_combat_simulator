@@ -282,8 +282,17 @@
       if (msg.t === 'hello') acceptGuest(p, msg);
       return;
     }
-    if (msg.t === 'faction') { hostSetFaction(p.pid, msg.faction === 'B' ? 'B' : 'A'); return; }
-    if (AC.MP && AC.MP.Match && AC.MP.Match.isActive && AC.MP.Match.isActive()) AC.MP.Match.onHostMessage(p.pid, msg);
+  if (msg.t === 'faction') { hostSetFaction(p.pid, msg.faction === 'B' ? 'B' : 'A'); return; }
+  if (msg.t === 'mp-mid-team') {
+    if (S.matchActive && S.midInvite) {
+      var mf = msg.faction === 'B' ? 'B' : 'A';
+      hostSetFaction(p.pid, mf);
+      if (AC.MP && AC.MP.Battle && AC.MP.Battle.onMidGuest) AC.MP.Battle.onMidGuest(p.pid, mf);
+      sendCtrl(p, { t: 'mp-mid-start', period: (AC.MP.Battle.state().period === 'night' ? 'night' : 'day'), faction: mf });
+    }
+    return;
+  }
+  if (AC.MP && AC.MP.Match && AC.MP.Match.isActive && AC.MP.Match.isActive()) AC.MP.Match.onHostMessage(p.pid, msg);
   }
   function attachHostChannel(p, label, ch) {
     try { ch.binaryType = 'arraybuffer'; } catch (e) {}
@@ -310,7 +319,7 @@
     }
   }
   function acceptGuest(p, msg) {
-    if (!S || S.pending !== p || p.joined || S.matchActive) return;
+    if (!S || S.pending !== p || p.joined || (S.matchActive && !S.midInvite)) return;
     p.joined = true;
     if (p.timer) { clearTimeout(p.timer); p.timer = null; }
     p.name = makeUniqueName(msg.name || '飞行员');
@@ -328,6 +337,7 @@
     els.modalBody.textContent = '';
     renderRoom();
     toast(p.name + ' 已加入房间');
+    if (S.matchActive && S.midInvite) sendCtrl(p, { t: 'mp-mid' });
   }
   function removeGuest(pid, reason, kicked) {
     if (!S || S.role !== 'host') return;
@@ -340,6 +350,7 @@
     S.room.rev++;
     if (kicked) sendCtrl(p, { t: 'kicked' });
     closeConn(p);
+    if (AC.MP && AC.MP.Battle && AC.MP.Battle.onGuestLeft) { try { AC.MP.Battle.onGuestLeft(pid); } catch (e) {} }
     broadcastRoom();
     renderRoom();
     if (idx >= 0) toast((kicked ? '已移出 ' : '') + (p.name || '访客') + (kicked ? '' : ' 已断开'));
@@ -369,9 +380,11 @@
     renderModal();
   }
 
+  function openMatchInvite() { if (!S || S.role !== 'host' || !S.matchActive) return; if (S.room.players.length >= MAX_PLAYERS) { toast('房间已满 ' + MAX_PLAYERS + '/' + MAX_PLAYERS); return; } openInviteModal._mid = true; openInviteModal(); }
   async function openInviteModal() {
     if (!S || S.role !== 'host') return;
-    if (S.matchActive) { toast('对局已开始，房间已锁定，不能再邀请玩家'); return; }
+    if (S.matchActive && !openInviteModal._mid) { toast('对局已开始，房间已锁定，不能再邀请玩家'); return; }
+    S.midInvite = !!openInviteModal._mid; openInviteModal._mid = false;
     if (S.room.players.length >= MAX_PLAYERS) { toast('房间已满 ' + MAX_PLAYERS + '/' + MAX_PLAYERS); return; }
     AC.Audio && AC.Audio.uiClick && AC.Audio.uiClick();
     cancelPending();
@@ -467,8 +480,13 @@
       closeConn(p);
       if (AC.MP && (AC.MP.Battle && AC.MP.Battle.isActive && AC.MP.Battle.isActive())) AC.MP.Battle.leaveToRoom('房主已解散房间');
       else leaveRoom('房主已解散房间');
+    } else if (msg.t === 'mp-mid') {
+      showMidTeamPage();
+    } else if (msg.t === 'mp-mid-start') {
+      hideMidTeamPage();
+      if (AC.MP && AC.MP.Battle && AC.MP.Battle.startGuest) AC.MP.Battle.startGuest(msg);
     } else if (msg.t === 'mp-end') {
-      if (AC.MP && AC.MP.Battle && AC.MP.Battle.onEndMessage) AC.MP.Battle.onEndMessage();
+      if (AC.MP && AC.MP.Battle && AC.MP.Battle.onEndMessage) AC.MP.Battle.onEndMessage(msg);
     } else if (msg.t === 'mp-start') {
       if (AC.MP && AC.MP.Battle && AC.MP.Battle.startGuest) AC.MP.Battle.startGuest(msg);
     } else if (msg.t === 'start') {
@@ -529,6 +547,29 @@
     };
     return p;
   }
+  /* 第 147 轮：局内邀请的中途加入临时选阵营页（不是等候房间）。 */
+  function hideMidTeamPage() { var el = document.getElementById('mpMidTeam'); if (el) el.classList.add('hidden'); }
+  function chooseMidTeam(f) {
+    if (!S || S.role !== 'guest' || !S.hostLink) return;
+    if (AC.Audio && AC.Audio.uiClick) AC.Audio.uiClick();
+    hideMidTeamPage();
+    sendCtrl(S.hostLink, { t: 'mp-mid-team', faction: f === 'B' ? 'B' : 'A' });
+    toast('已选择 ' + (f === 'B' ? 'B' : 'A') + ' 阵营，正在加入对局…');
+  }
+  function showMidTeamPage() {
+    if (!S) return;
+    if (els.room) els.room.classList.add('hidden');
+    var el = document.getElementById('mpMidTeam');
+    if (!el) {
+      el = document.createElement('section'); el.id = 'mpMidTeam'; el.className = 'mp-mid-team hidden';
+      el.innerHTML = '<div class="mp-mid-card"><h2>请选择阵营</h2><div class="mp-mid-sub">中途加入 · 直接进入当前对局</div><div class="mp-mid-btns"><button id="mpMidA" class="btn primary" type="button"><b>A</b><span>陆上基地</span></button><button id="mpMidB" class="btn primary" type="button"><b>B</b><span>海上舰群</span></button></div></div>';
+      (document.getElementById('ui') || document.body).appendChild(el);
+      document.getElementById('mpMidA').addEventListener('click', function () { chooseMidTeam('A'); });
+      document.getElementById('mpMidB').addEventListener('click', function () { chooseMidTeam('B'); });
+    }
+    el.classList.remove('hidden');
+  }
+
   function openJoinModal() {
     if (!S || S.role !== 'guest' || S.joined) return;
     cancelPending();
@@ -864,6 +905,7 @@
     canStartBattle: canStartBattle,
     sideCounts: sideCounts,
     showRoomPage: showRoomPage,
+    openMatchInvite: openMatchInvite,
     leaveRoom: function (msg) { leaveRoom(msg); },
     toast: toast,
     _sendToPeer: function (pid, msg) { if (S && S.links[pid]) return sendCtrl(S.links[pid], msg); return false; },

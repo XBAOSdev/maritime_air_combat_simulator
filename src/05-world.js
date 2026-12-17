@@ -1971,11 +1971,13 @@
       const NX = 256, NT = 80, X0 = -36000, X1 = 36000, DEPTH = 34000;
       const coastZ = function (x) { return -2300 + 520 * Math.sin(x / 4200) + 220 * Math.sin(x / 1250 + 1.1); };
       const landH = function (x, t) {
-        if (t <= 0) return 0;
+        if (t <= 0) return -7;
         const s = Math.pow(t, 0.58);
         const ridge = 0.58 + 0.20 * Math.sin(x / 2300 + t * 7.1) + 0.14 * Math.sin(x / 930 - t * 13.3) + 0.08 * Math.sin(x / 410 + t * 31);
         let h = 12 + 600 * s * Math.max(0.2, ridge) + 42 * Math.sin(x / 1700 + t * 21);
-        return Math.max(0, h);
+        /* 第 146 轮：第一行海岸顶点压到海面以下 7m 并快速抬升，避免陆地平面与动态海面同高共面造成闪烁/深度竞争。 */
+        const edge = Math.min(1, t / 0.02);
+        return -7 + (Math.max(0, h) + 7) * Math.pow(edge, 0.72);
       };
       const tAt = function (x, z) { return (coastZ(x) - z) / DEPTH; };
       const hAt = function (x, z) { const t = tAt(x, z); return (t <= 0 || t > 1) ? 0 : landH(x, t); };

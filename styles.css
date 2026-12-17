@@ -2875,3 +2875,19 @@ h3 {
 
 /* 第 141 轮：联机模式隐藏指挥按钮与相关键位提示；不删代码，只隐藏/禁用 */
 body.mp-battle-on #tcOrder, body.mp-battle-on #orderBar, body.mp-battle-on #kbHints .kb-order, body.mp-battle-on .order-help { display: none !important; }
+
+/* 第 146 轮：联机其他玩家头顶 2D 头像标签层。位于原版 3D 画布(#gl, z-index 1)之上、HUD/座舱 2D 画布(#hud, z-index 2)与 #ui(5) 之下，因此被 HUD/座舱遮挡，透过透明玻璃可见。 */
+#mpTags { position: fixed; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
+.mp-tag { position: absolute; display: block; transform: translate(-50%, -100%); opacity: 0.78; pointer-events: none; will-change: left, top, transform; }
+.mp-tag img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 1.5px solid rgba(255,255,255,0.55); box-shadow: 0 0 8px rgba(0,0,0,0.45); background: #18332d; }
+
+/* 第 147 轮：中途加入临时选阵营页 */
+#mpMidTeam { position: fixed; inset: 0; z-index: 330; display: flex; align-items: center; justify-content: center; background: rgba(4,9,10,0.78); }
+#mpMidTeam.hidden { display: none; }
+.mp-mid-card { width: min(86vw, 620px); padding: 30px 30px 26px; border: 1px solid rgba(217,177,102,0.55); background: rgba(12,20,19,0.96); color: #e9e4d4; text-align: center; }
+.mp-mid-card h2 { margin: 0 0 8px; font-size: clamp(22px, 3vw, 32px); letter-spacing: 0.12em; }
+.mp-mid-sub { font-size: 13px; opacity: 0.72; letter-spacing: 0.06em; }
+.mp-mid-btns { display: flex; gap: 16px; margin-top: 26px; }
+.mp-mid-btns .btn { flex: 1; min-height: 92px; display: flex; flex-direction: column; gap: 6px; align-items: center; justify-content: center; font-size: 16px; }
+.mp-mid-btns b { font-size: 28px; letter-spacing: 0.1em; }
+.mp-mid-btns span { font-size: 12px; opacity: 0.8; }
