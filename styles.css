@@ -2929,3 +2929,10 @@ body.mp-battle-on #tcOrder, body.mp-battle-on #orderBar, body.mp-battle-on #kbHi
 .mp-menubtns .btn.primary, .mp-result-btns .btn.primary, .mp-mid-btns .btn.primary { background: #d9b166; color: #111714; border-color: #d9b166; }
 .mp-menucard { width: min(760px, 100%) !important; padding: 26px 32px 24px !important; }
 .mp-result-stats .mp-rrow { padding: 9px 4px; border-bottom: 1px solid rgba(130,150,140,.16); }
+
+/* 第 157 轮：访客端锁定/导弹来袭提示（与顶部计时错开） */
+.mp-threat-warn { position: fixed; top: 52px; left: 50%; transform: translateX(-50%); z-index: 90; pointer-events: none; color: #ff6a52; font-weight: 700; font-size: clamp(15px, 2.2vw, 23px); letter-spacing: .12em; text-shadow: 0 1px 4px rgba(0,0,0,.9); animation: mpThreatBlink .55s steps(2,end) infinite; }
+@keyframes mpThreatBlink { 50% { opacity: .25; } }
+
+/* 第 158 轮：测试包联机入口风险提示，沿用原提示的暖金色但更小更弱 */
+.mph-test-warning { margin: 12px auto 0; max-width: 900px; color: rgba(231,211,166,.78); font-size: clamp(12px, 1.45vw, 16px); font-weight: 500; letter-spacing: .06em; line-height: 1.5; }

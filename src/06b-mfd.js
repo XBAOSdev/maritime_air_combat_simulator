@@ -757,6 +757,26 @@
       g.moveTo(cx - 4, cy + 1); g.lineTo(cx, cy - 1); g.lineTo(cx + 4, cy + 1);
       g.stroke();
 
+      /* 第 156 轮：实际玩家看到的主雷达是 06b-mfd 的 TAC 页；把空气墙（橙虚线）与两个补给圈（绿虚线）画在这里。 */
+      if (AC.MP && AC.MP.Battle && AC.MP.Battle.isActive && AC.MP.Battle.isActive() && AC.Player) {
+        var _mpP = AC.Player, _mpBs = AC.MP.Battle.state(), _mpR = Math.max(500, rng);
+        var _fx = _mpP.forward.x, _fz = _mpP.forward.z, _fl = Math.sqrt(_fx * _fx + _fz * _fz) || 1; _fx /= _fl; _fz /= _fl;
+        var _rx = -_fz, _rz = _fx;
+        var _mpProj = function (wx, wz) { var dx = wx - _mpP.pos.x, dz = wz - _mpP.pos.z; return [cx + ((_rx * dx + _rz * dz) / _mpR) * rr, cy - ((_fx * dx + _fz * dz) / _mpR) * rr]; };
+        g.save(); g.beginPath(); g.rect(x + 1, y + 1, ww - 2, hh - 2); g.clip();
+        var _mpWall = (AC.CFG && AC.CFG.world && AC.CFG.world.softBoundary) || 0;
+        if (_mpWall > 0) {
+          var _wc = _mpProj(0, 0); g.strokeStyle = 'rgba(255,181,76,0.95)'; g.lineWidth = 1.5; g.setLineDash([4, 3]);
+          g.beginPath(); g.arc(_wc[0], _wc[1], (_mpWall / _mpR) * rr, 0, TAU); g.stroke(); g.setLineDash([]);
+        }
+        var _mpZones = _mpBs.supplyZones || [], _mpZr = _mpBs.supplyRadius || 3600;
+        g.strokeStyle = 'rgba(126,255,170,0.95)'; g.lineWidth = 1.35; g.setLineDash([3, 2]);
+        for (var _mi = 0; _mi < _mpZones.length; _mi++) { var _zc = _mpProj(_mpZones[_mi].x, _mpZones[_mi].z); g.beginPath(); g.arc(_zc[0], _zc[1], (_mpZr / _mpR) * rr, 0, TAU); g.stroke(); }
+        g.setLineDash([]);
+        txt(g, '空域界橙 补给圈绿', x + 4, y + 22, { size: 7, color: '#d8f6e0' });
+        g.restore();
+      }
+
       /* 目标：航向向上。x=右向、z=前向，z 向上画 */
       var list = st.contacts || [];
       var R = Math.max(500, rng);

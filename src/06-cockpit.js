@@ -1216,10 +1216,11 @@
       const _proj = function (wx, wz) { const dx = wx - _P.pos.x, dz = wz - _P.pos.z; return [rcx + ((_rx * dx + _rz * dz) / cr) * rr, rcy - ((_fx * dx + _fz * dz) / cr) * rr]; };
       g.save(); g.beginPath(); g.arc(rcx, rcy, rr, 0, TAU); g.clip();
       const _wall = (CFG.world && CFG.world.softBoundary) || 0;
-      if (_wall > 0) { const wp = _proj(0, 0); g.setLineDash([5, 4]); g.strokeStyle = 'rgba(255,188,95,0.92)'; g.lineWidth = 2; g.beginPath(); g.arc(wp[0], wp[1], (_wall / cr) * rr, 0, TAU); g.stroke(); }
+      if (_wall > 0) { const wp = _proj(0, 0); g.setLineDash([5, 4]); g.strokeStyle = 'rgba(255,188,95,0.95)'; g.lineWidth = 2.2; g.beginPath(); g.arc(wp[0], wp[1], (_wall / cr) * rr, 0, TAU); g.stroke(); g.setLineDash([]); }
+      g.font = 'bold 11px sans-serif'; g.textAlign = 'center'; g.fillStyle = 'rgba(255,205,130,0.95)'; g.fillText('空域界', rcx, oy + 13);
       const _zones = _bs.supplyZones || [], _zrad = _bs.supplyRadius || 3600;
       g.setLineDash([4, 3]); g.strokeStyle = 'rgba(126,226,152,0.88)'; g.lineWidth = 1.8;
-      for (let _zi = 0; _zi < _zones.length; _zi++) { const zp = _proj(_zones[_zi].x, _zones[_zi].z); g.beginPath(); g.arc(zp[0], zp[1], (_zrad / cr) * rr, 0, TAU); g.stroke(); }
+      for (let _zi = 0; _zi < _zones.length; _zi++) { const zp = _proj(_zones[_zi].x, _zones[_zi].z); const zr = (_zrad / cr) * rr; g.beginPath(); g.arc(zp[0], zp[1], zr, 0, TAU); g.stroke(); if (_zi === 0) { g.setLineDash([]); g.fillStyle = 'rgba(160,245,190,0.95)'; g.fillText('补给圈', rcx, oy + h - 11); g.setLineDash([4, 3]); } }
       g.setLineDash([]); g.restore();
     }
     const contacts = st.contacts || [];

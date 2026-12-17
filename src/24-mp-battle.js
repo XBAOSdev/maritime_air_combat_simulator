@@ -13,7 +13,7 @@
   'use strict';
   var B = {
     active: false, role: '', selfId: 'host', period: 'day',
-    remotes: {}, proxies: {}, sendAcc: 0, seq: 0, hostId: 'host', error: '', menuOpen: false, lats: { host: 0 }, rtt: {}, pingAcc: 0, pingSent: 0, aiSpawned: false, respawning: false, respawnEnd: 0, rev: 0, respawnGrace: 0, remoteRev: {}, supplyArmed: false, supplyWarned: false, killsBy: { host: 0 }, myKills: 0, avatars: {}, names: {}, timeBy: { host: 0 }, myTime: 0, _lastWall: 0, deathsBy: { host: 0 }, myDeaths: 0, scoreBy: { host: 0 }, myScore: 0, _escGuardUntil: 0, matchTime: 0, scoreboard: false, aiRespawnAt: {}, ciws: null, supplyZones: [{ x: -2300, z: -6000 }, { x: 2200, z: 5000 }], supplyRadius: 3600, _ciwsShots: [], _ciwsSeq: 0, _lastCiwsSeq: 0, pidIdentity: {}, records: {}, _idRestored: {}, pidFaction: {}
+    remotes: {}, proxies: {}, sendAcc: 0, seq: 0, hostId: 'host', error: '', menuOpen: false, lats: { host: 0 }, rtt: {}, pingAcc: 0, pingSent: 0, aiSpawned: false, respawning: false, respawnEnd: 0, rev: 0, respawnGrace: 0, remoteRev: {}, supplyArmed: false, supplyWarned: false, killsBy: { host: 0 }, myKills: 0, avatars: {}, names: {}, timeBy: { host: 0 }, myTime: 0, _lastWall: 0, deathsBy: { host: 0 }, myDeaths: 0, scoreBy: { host: 0 }, myScore: 0, _escGuardUntil: 0, matchTime: 0, scoreboard: false, aiRespawnAt: {}, ciws: null, supplyZones: [{ x: -2300, z: -6000 }, { x: 2200, z: 5000 }], supplyRadius: 3600, _ciwsShots: [], _ciwsSeq: 0, _lastCiwsSeq: 0, locked: false, incoming: false, _ghostBullets: null, _ghostMissiles: null, _threatBy: {}, pidIdentity: {}, records: {}, _idRestored: {}, pidFaction: {}
   };
   function state() { return B; }
   function sec() { return AC.MP && AC.MP.state ? AC.MP.state() : null; }
@@ -219,7 +219,12 @@
       for (var ei = 0; ei < G.enemies.length; ei++) pushNpc(G.enemies[ei]);
       for (var ai = 0; ai < G.allies.length; ai++) pushNpc(G.allies[ai]);
     }
-    var msg = JSON.stringify({ t: 'mps', players: players, npcs: npcs, hostId: 'host', lats: B.lats, killsBy: B.killsBy, avatars: B.avatars, names: B.names, times: B.timeBy, deathsBy: B.deathsBy, scores: B.scoreBy, elapsed: B.matchTime, ciws: B._ciwsShots });
+    /* 第 157 轮：把房主端原版 Projectiles 的子弹/导弹状态同步给访客做可视化；伤害仍在房主端结算。 */
+    var _bl = [], _ms = [], _G = AC.Game;
+    if (AC.Projectiles && AC.Projectiles.bullets && _G) { for (var _bi = 0; _bi < AC.Projectiles.bullets.length; _bi++) { var _bb = AC.Projectiles.bullets[_bi]; if (!_bb.active) continue; _bl.push([Math.round(_bb.x * 10) / 10, Math.round(_bb.y * 10) / 10, Math.round(_bb.z * 10) / 10, Math.round(_bb.vx / 20), Math.round(_bb.vy / 20), Math.round(_bb.vz / 20), _bb.owner === 'enemy' ? 2 : (_bb.owner === 'ally' ? 1 : 0)]); if (_bl.length >= 420) break; } }
+    if (AC.Projectiles && AC.Projectiles.missiles) { for (var _mi = 0; _mi < AC.Projectiles.missiles.length; _mi++) { var _mm = AC.Projectiles.missiles[_mi]; if (!_mm.active) continue; _ms.push([Math.round(_mm.x), Math.round(_mm.y), Math.round(_mm.z), Math.round(_mm.dx * 1000) / 1000, Math.round(_mm.dy * 1000) / 1000, Math.round(_mm.dz * 1000) / 1000, _mm.owner === 'enemy' ? 2 : (_mm.owner === 'ally' ? 1 : 0), _mm.target === AC.Player ? 1 : 0]); } }
+    for (var _tid2 in B.proxies) if (Object.prototype.hasOwnProperty.call(B.proxies, _tid2) && _tid2.indexOf('npc_') !== 0) { var _px = B.proxies[_tid2], _lk = false, _inc = 0; if (_px && _px.alive !== false) { for (var _ei = 0; _ei < _G.enemies.length; _ei++) { var _en = _G.enemies[_ei]; if (_en && !_en.mpProxy && (_en.target === _px || _en.lockTarget === _px)) { _lk = true; break; } } for (var _mj = 0; _mj < _ms.length; _mj++) {} for (var _mk = 0; _mk < AC.Projectiles.missiles.length; _mk++) { var _mq = AC.Projectiles.missiles[_mk]; if (_mq.active && _mq.owner === 'enemy' && _mq.target === _px) _inc++; } } B._threatBy[_tid2] = { locked: _lk, incoming: _inc }; }
+    var msg = JSON.stringify({ t: 'mps', players: players, npcs: npcs, hostId: 'host', lats: B.lats, killsBy: B.killsBy, avatars: B.avatars, names: B.names, times: B.timeBy, deathsBy: B.deathsBy, scores: B.scoreBy, elapsed: B.matchTime, ciws: B._ciwsShots, bullets: _bl, missiles: _ms, threat: B._threatBy });
     for (var pid in S.links) {
       if (!Object.prototype.hasOwnProperty.call(S.links, pid)) continue;
       var l = S.links[pid];
@@ -243,6 +248,9 @@
       if (m.deathsBy) { B.deathsBy = m.deathsBy; if (m.deathsBy[B.selfId] != null) B.myDeaths = m.deathsBy[B.selfId]; }
       if (m.scores) { B.scoreBy = m.scores; if (m.scores[B.selfId] != null) B.myScore = m.scores[B.selfId]; }
       if (m.elapsed != null) B.matchTime = Number(m.elapsed) || 0;
+      if (m.bullets || m.missiles) applyHostWeaponVisuals(m.bullets || [], m.missiles || []);
+      if (m.threat && m.threat[B.selfId]) { B.locked = !!m.threat[B.selfId].locked; B.incoming = (m.threat[B.selfId].incoming || 0) > 0; } else { B.locked = false; B.incoming = false; }
+      updateThreatHud();
       if (m.ciws) spawnGuestCiwsTracers(m.ciws);
       var ownA = m.players[B.selfId];
       if (ownA && AC.Player && Date.now() >= (B.respawnGrace || 0)) {
@@ -290,7 +298,7 @@
     if (!el) {
       el = document.createElement('section'); el.id = 'mpDisconnectPage'; el.className = 'mp-result';
       (document.getElementById('ui') || document.body).appendChild(el);
-      el.innerHTML = '<div class="mp-result-card"><h1>连接已断开</h1><div class="mp-result-sub" id="mpDiscSub"></div><div class="mp-result-stats"><div class="mp-rrow"><span>对局状态</span><b>已中止，不生成成绩结算</b></div></div><p class="mp-result-note">联机数据链已中断，本局不会脱离房主继续运行，也不会切换为本地模拟。</p><div class="mp-result-btns"><button class="btn primary" id="mpDiscReturn" type="button">返回联机入口</button></div></div>';
+      el.innerHTML = '<div class="mp-result-card"><h1>连接已断开</h1><div class="mp-result-sub" id="mpDiscSub"></div><div class="mp-result-stats"><div class="mp-rrow"><span>对局状态</span><b>已中止，不生成成绩结算</b></div></div><p class="mp-result-note">联机数据链已中断，本局不会脱离房主继续运行，也不会切换为本地模拟。</p><div class="mp-result-btns"><button class="btn primary" id="mpDiscReturn" type="button">返回大厅</button></div></div>';
       document.getElementById('mpDiscReturn').addEventListener('click', function () { el.classList.add('hidden'); leaveOriginalToRoom(''); });
     }
     document.getElementById('mpDiscSub').textContent = reason || '与房主的连接已断开';
@@ -313,7 +321,7 @@
     document.body.classList.remove('mp-battle-on');
     var menu = document.getElementById('mpMatchMenu'); if (menu) menu.classList.add('hidden');
     var disc = document.getElementById('mpDisconnectPage'); if (disc) disc.classList.add('hidden');
-    var tmHide = document.getElementById('mpTopTimer'); if (tmHide) tmHide.style.display = 'none';
+    var tmHide = document.getElementById('mpTopTimer'); if (tmHide) tmHide.style.display = 'none'; var twHide = document.getElementById('mpThreatWarn'); if (twHide) twHide.style.display = 'none'; clearHostWeaponVisuals();
     var sbHide = document.getElementById('mpScoreboard'); if (sbHide) sbHide.classList.add('hidden');
     var tp = document.getElementById('tcPause'); if (tp && tp._mpOld) { tp.textContent = tp._mpOld; tp._mpOld = null; }
     if (AC.Game) { AC.Game._mpBattle = null; try { if (AC.Game.quitToMenu) AC.Game.quitToMenu(); } catch (e) {} }
@@ -321,6 +329,43 @@
     if (msg && AC.MP && AC.MP.toast) AC.MP.toast(msg);
     void was;
   }
+
+  /* 第 157 轮：访客端只负责显示房主端原版子弹/导弹（不参与伤害判定）。 */
+  function clearHostWeaponVisuals() {
+    if (B._ghostBullets && B._ghostBullets.parent) B._ghostBullets.parent.remove(B._ghostBullets);
+    if (B._ghostMissiles && B._ghostMissiles.parent) B._ghostMissiles.parent.remove(B._ghostMissiles);
+    B._ghostBullets = null; B._ghostMissiles = null;
+  }
+  function applyHostWeaponVisuals(bullets, missiles) {
+    if (B.role !== 'guest' || !THREE || !AC.Game || !AC.Game.scene) return;
+    var scene = AC.Game.scene;
+    /* 子弹统一为一次 LineSegments：每条两点，长度按速度向量约 32m 的曳光，颜色按 owner 分三色。 */
+    if (!B._ghostBullets) {
+      var bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(840 * 3), 3)); bg.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(840 * 3), 3));
+      var bm = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false });
+      B._ghostBullets = new THREE.LineSegments(bg, bm); B._ghostBullets.frustumCulled = false; scene.add(B._ghostBullets);
+    }
+    var bgm = B._ghostBullets.geometry, bp = bgm.attributes.position.array, bc = bgm.attributes.color.array, vCount = 0;
+    for (var i = 0; i < bullets.length && vCount < 840; i++) {
+      var x = bullets[i]; var fl = Math.sqrt(x[3] * x[3] + x[4] * x[4] + x[5] * x[5]) || 1; var tl = 42;
+      bp[vCount * 3] = x[0]; bp[vCount * 3 + 1] = x[1]; bp[vCount * 3 + 2] = x[2];
+      bp[vCount * 3 + 3] = x[0] - x[3] / fl * tl; bp[vCount * 3 + 4] = x[1] - x[4] / fl * tl; bp[vCount * 3 + 5] = x[2] - x[5] / fl * tl;
+      var col = x[6] === 2 ? [1.0, 0.45, 0.30] : (x[6] === 1 ? [0.55, 0.95, 1.0] : [1.0, 0.88, 0.45]);
+      bc[vCount * 3] = col[0]; bc[vCount * 3 + 1] = col[1]; bc[vCount * 3 + 2] = col[2]; bc[vCount * 3 + 3] = col[0] * 0.55; bc[vCount * 3 + 4] = col[1] * 0.55; bc[vCount * 3 + 5] = col[2] * 0.55; vCount += 2;
+    }
+    bgm.setDrawRange(0, vCount); bgm.attributes.position.needsUpdate = true; bgm.attributes.color.needsUpdate = true; bsSetAttr(bgm, 'position', bp); bsSetAttr(bgm, 'color', bc);
+    /* 导弹：每次快照重建少量锥体 + 尾迹线（最多 12 枚），可视即可。 */
+    if (B._ghostMissiles) scene.remove(B._ghostMissiles);
+    var mg = new THREE.Group(); var up = new THREE.Vector3(0, 1, 0);
+    for (var j = 0; j < missiles.length && j < 12; j++) {
+      var m = missiles[j]; var dir = new THREE.Vector3(m[3], m[4], m[5]).normalize();
+      var cMat = new THREE.MeshBasicMaterial({ color: m[6] === 2 ? 0xff7a4a : 0xbfeeff });
+      var cone = new THREE.Mesh(new THREE.ConeGeometry(1.6, 8, 6), cMat); cone.position.set(m[0], m[1], m[2]); cone.quaternion.setFromUnitVectors(up, dir); mg.add(cone);
+      var tail = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(m[0], m[1], m[2]), new THREE.Vector3(m[0] - dir.x * 80, m[1] - dir.y * 80, m[2] - dir.z * 80)]), new THREE.LineBasicMaterial({ color: m[6] === 2 ? 0xffb17a : 0xaee8ff, transparent: true, opacity: 0.65 })); mg.add(tail);
+    }
+    if (mg.children.length) { B._ghostMissiles = mg; scene.add(mg); } else B._ghostMissiles = null;
+  }
+  function bsSetAttr(geom, name, arr) { if (geom.attributes[name]) geom.attributes[name].needsUpdate = true; }
 
   /* 第 153 轮：把房主近防炮最近发射的曳光弹以极短寿命 Line 同步到访客画面。 */
   function spawnGuestCiwsTracers(shots) {
@@ -332,15 +377,23 @@
         g.setAttribute('position', new THREE.Float32BufferAttribute([s.x, s.y, s.z, s.x + s.ax * len, s.y + s.ay * len, s.z + s.az * len], 3));
         var m = new THREE.LineBasicMaterial({ color: 0xffe1a0, transparent: true, opacity: 0.8, depthWrite: false });
         var line = new THREE.Line(g, m); line.frustumCulled = false; AC.Game.scene.add(line);
-        setTimeout(function () { try { AC.Game.scene.remove(line); g.dispose(); m.dispose(); } catch (e) {} }, 180);
+        (function (ln, geo, mat) { setTimeout(function () { try { AC.Game.scene.remove(ln); geo.dispose(); mat.dispose(); } catch (e) {} }, 180); })(line, g, m);
       } catch (e) {}
     }
   }
 
   /* 第 151 轮：顶部计时与 PC Tab 积分板、全员结算表。 */
   function fmtClock(sec) { sec = Math.max(0, Math.floor(sec)); var m = Math.floor(sec / 60), s = sec % 60; return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s; }
+  function updateThreatHud() {
+    var el = document.getElementById('mpThreatWarn'); if (!el) return;
+    if (!B.active) { el.style.display = 'none'; return; }
+    var txt = B.incoming ? '导弹来袭！' : (B.locked ? '被敌方锁定' : '');
+    if (!txt) { el.style.display = 'none'; return; }
+    if (el.textContent !== txt) el.textContent = txt; el.style.display = 'block';
+  }
   function ensureExtras() {
     var ui = document.getElementById('ui'); if (!ui) return;
+    if (!document.getElementById('mpThreatWarn')) { var tw = document.createElement('div'); tw.id = 'mpThreatWarn'; tw.className = 'mp-threat-warn'; tw.style.display = 'none'; ui.appendChild(tw); }
     if (!document.getElementById('mpTopTimer')) { var d = document.createElement('div'); d.id = 'mpTopTimer'; d.className = 'mp-top-timer'; d.style.display = 'none'; ui.appendChild(d); }
     if (!document.getElementById('mpScoreboard')) { var s = document.createElement('div'); s.id = 'mpScoreboard'; s.className = 'mp-scoreboard hidden'; ui.appendChild(s); }
   }
@@ -473,7 +526,7 @@
     var invBtn = document.getElementById('mpMenuInvite'); if (invBtn) invBtn.style.display = B.role === 'host' ? '' : 'none';
   }
   function setupMenuState() {
-    B.menuOpen = false; B.lats = { host: 0 }; B.rtt = {}; B.pingAcc = 0; B.pingSent = 0; B.supplyArmed = false; B.supplyWarned = false; B.killsBy = { host: 0 }; B.myKills = 0; B.spawnPlaced = false; B.avatars = {}; B.names = {}; B.timeBy = { host: 0 }; B.myTime = 0; B._lastWall = 0; B._lastNetHp = null; B.deathsBy = { host: 0 }; B.myDeaths = 0; B.scoreBy = { host: 0 }; B.myScore = 0; B._escGuardUntil = 0; B.matchTime = 0; B.scoreboard = false; B.aiRespawnAt = {}; B.ciws = null; B._ciwsShots = []; B._ciwsSeq = 0; B._lastCiwsSeq = 0; B.pidIdentity = {}; B.records = {}; B._idRestored = {}; B.pidFaction = {};
+    B.menuOpen = false; B.lats = { host: 0 }; B.rtt = {}; B.pingAcc = 0; B.pingSent = 0; B.supplyArmed = false; B.supplyWarned = false; B.killsBy = { host: 0 }; B.myKills = 0; B.spawnPlaced = false; B.avatars = {}; B.names = {}; B.timeBy = { host: 0 }; B.myTime = 0; B._lastWall = 0; B._lastNetHp = null; B.deathsBy = { host: 0 }; B.myDeaths = 0; B.scoreBy = { host: 0 }; B.myScore = 0; B._escGuardUntil = 0; B.matchTime = 0; B.scoreboard = false; B.aiRespawnAt = {}; B.ciws = null; B._ciwsShots = []; B._ciwsSeq = 0; B._lastCiwsSeq = 0; B.locked = false; B.incoming = false; B._ghostBullets = null; B._ghostMissiles = null; B._threatBy = {}; B.pidIdentity = {}; B.records = {}; B._idRestored = {}; B.pidFaction = {};
     ensureMenu(); ensureExtras(); var m = document.getElementById('mpMatchMenu'); if (m) m.classList.add('hidden'); var sb0 = document.getElementById('mpScoreboard'); if (sb0) sb0.classList.add('hidden'); var tm0 = document.getElementById('mpTopTimer'); if (tm0) { tm0.textContent = ''; tm0.style.display = 'block'; }
     var tp = document.getElementById('tcPause'); if (tp && !tp._mpOld) { tp._mpOld = tp.textContent; tp.textContent = '☰ 菜单'; }
   }
@@ -525,7 +578,7 @@
     try { if (AC.Toy && AC.Toy.reportMp) AC.Toy.reportMp({ kills: kills, time: time }); } catch (e) {}
     B.active = false; B.menuOpen = false; B.scoreboard = false;
     var sb0 = document.getElementById('mpScoreboard'); if (sb0) sb0.classList.add('hidden');
-    var tm0f = document.getElementById('mpTopTimer'); if (tm0f) tm0f.style.display = 'none';
+    var tm0f = document.getElementById('mpTopTimer'); if (tm0f) tm0f.style.display = 'none'; var tw0f = document.getElementById('mpThreatWarn'); if (tw0f) tw0f.style.display = 'none'; clearHostWeaponVisuals();
     if (AC.MP.Tags) AC.MP.Tags.clear();
     if (AC.Audio && AC.Audio.stopEngine) AC.Audio.stopEngine();
     if (AC.Game && AC.Game.setState) AC.Game.setState('mp_result');   /* 冻结原版循环：倒计时、AI、飞机全部停在结算瞬间 */
@@ -535,7 +588,7 @@
     if (!res) {
       res = document.createElement('section'); res.id = 'mpEndResult'; res.className = 'mp-result';
       var ui = document.getElementById('ui'); if (ui) ui.appendChild(res);
-      res.innerHTML = '<div class="mp-result-card"><h1>战斗结束</h1><div class="mp-result-sub" id="mpEndSub"></div><div class="mp-result-stats"><div class="mp-rrow"><span>本局得分</span><b id="mpEndScore">0</b></div><div class="mp-rrow"><span>本局击落</span><b id="mpEndKills">0 架</b></div><div class="mp-rrow"><span>本局阵亡</span><b id="mpEndDeaths">0 次</b></div><div class="mp-rrow"><span>本局游玩时长</span><b id="mpEndTime">0:00</b></div></div><p class="mp-result-note">联机得分不计入排行榜；累计击落与飞行时长已通过 reportMp 尝试计入累计榜。访客命中经房主结算，访客击落由房主计入并随快照下发。</p><div class="mp-result-table" id="mpResultTable"></div><div class="mp-result-btns"><button class="btn primary" id="mpEndReturn" type="button">返回联机入口</button></div></div>';
+      res.innerHTML = '<div class="mp-result-card"><h1>战斗结束</h1><div class="mp-result-sub" id="mpEndSub"></div><div class="mp-result-stats"><div class="mp-rrow"><span>本局得分</span><b id="mpEndScore">0</b></div><div class="mp-rrow"><span>本局击落</span><b id="mpEndKills">0 架</b></div><div class="mp-rrow"><span>本局阵亡</span><b id="mpEndDeaths">0 次</b></div><div class="mp-rrow"><span>本局游玩时长</span><b id="mpEndTime">0:00</b></div></div><p class="mp-result-note">联机得分不计入排行榜；累计击落与飞行时长已通过 reportMp 尝试计入累计榜。访客命中经房主结算，访客击落由房主计入并随快照下发。</p><div class="mp-result-table" id="mpResultTable"></div><div class="mp-result-btns"><button class="btn primary" id="mpEndReturn" type="button">返回大厅</button></div></div>';
       document.getElementById('mpEndReturn').addEventListener('click', function () { res.classList.add('hidden'); leaveOriginalToRoom(''); });
     }
     res.classList.remove('hidden');
@@ -602,7 +655,7 @@
     var inside = (dx * dx + dz * dz) <= SUPPLY_RADIUS * SUPPLY_RADIUS;
     if (!inside) {
       B.supplyArmed = true;
-      if (!B.supplyWarned) { B.supplyWarned = true; if (AC.MP && AC.MP.toast) AC.MP.toast('已离开补给区，返回本阵营出生点附近即可补给'); }
+      if (!B.supplyWarned) { B.supplyWarned = true; if (AC.Game && AC.Game.toast) AC.Game.toast('已离开补给区', '返回本阵营出生点附近即可补给', 2000, 'warn'); }
       return;
     }
     if (!B.supplyArmed) return;
@@ -615,7 +668,7 @@
     P.heat = 0; P.overheated = false;
     if (B.role === 'guest') { var _Ss = sec(); if (_Ss && _Ss.hostLink && _Ss.hostLink.fast && _Ss.hostLink.fast.readyState === 'open') { try { _Ss.hostLink.fast.send(JSON.stringify({ t: 'mpsupply' })); } catch (e) {} } }
     if (AC.Audio && AC.Audio.uiConfirm) AC.Audio.uiConfirm();
-    if (AC.MP && AC.MP.toast) AC.MP.toast('补给完成，机体修复，弹药已满');
+    if (AC.Game && AC.Game.toast) AC.Game.toast('补给完成', '机体修复 弹药已满', 1600, 'info');
   }
   /* 把本机原版 Player 放到本阵营出生点并朝向地图中央；只在联机地图使用。 */
   function placeLocalSpawn() {
@@ -634,9 +687,11 @@
 
   /* 第 152 轮：房主权威近防炮。双方各 2 座，射程沿用原版 5200m；对进入射程的敌方玩家代理/原版 AI 发射原版 Projectiles 曳光弹（owner ally/enemy），
      命中/伤害仍走原版 Projectile -> Aircraft.applyDamage/Player.applyDamage 链路。当前只做战斗判定，B 方炮位借用舰船位置；不做可摧毁状态。 */
-  var CIWS_RANGE = 5200, AGUN = { speed: 1800, life: 3.2, spread: 0.45, damage: 3.5 };
+  var CIWS_RANGE = 5200, AGUN = { speed: 1800, life: 3.2, spread: 0.5, damage: 4.0 }, CIWS_CD = 0.05, CIWS_TRACERS = 4;
+  function syncCiwsConfig() { try { var C = (AC.CFG.sea && AC.CFG.sea.ciws) || {}; if (C.range) CIWS_RANGE = C.range; if (C.spread !== undefined) AGUN.spread = C.spread; if (C.cooldown) CIWS_CD = C.cooldown; if (C.tracers) CIWS_TRACERS = C.tracers; } catch (e) {} }
   function initCiws() {
     if (B.role !== 'host' || B.ciws) return;
+    syncCiwsConfig();
     var G = AC.World && AC.World.groundHeightAt ? AC.World : null;
     var a1 = G ? G.groundHeightAt(-3000, -6300) : 0, a2 = G ? G.groundHeightAt(-1600, -6300) : 0;
     B.ciws = [ { team: 'A', x: -3000, y: Math.max(20, a1 + 16), z: -6300, cd: 1.2 }, { team: 'A', x: -1600, y: Math.max(20, a2 + 16), z: -6300, cd: 1.55 },
@@ -665,10 +720,10 @@
       var dist = Math.sqrt(bestD), lead = dist / AGUN.speed * 0.85;
       var ax = best.x + best.vx * lead - c.x, ay = best.y + best.vy * lead - c.y, az = best.z + best.vz * lead - c.z;
       var al = Math.sqrt(ax * ax + ay * ay + az * az) || 1; ax /= al; ay /= al; az /= al;
-      try { AC.Projectiles.enemyFire({ x: c.x, y: c.y, z: c.z }, { x: ax, y: ay, z: az }, AGUN, { owner: c.team === hostTeam ? 'ally' : 'enemy' }); } catch (e) {}
-      B._ciwsShots.push({ id: ++B._ciwsSeq, x: c.x, y: c.y, z: c.z, ax: ax, ay: ay, az: az }); if (B._ciwsShots.length > 8) B._ciwsShots.shift();
+      try { for (var _shot = 0; _shot < CIWS_TRACERS; _shot++) AC.Projectiles.enemyFire({ x: c.x, y: c.y, z: c.z }, { x: ax, y: ay, z: az }, AGUN, { owner: c.team === hostTeam ? 'ally' : 'enemy' }); } catch (e) {}
+      B._ciwsShots.push({ id: ++B._ciwsSeq, x: c.x, y: c.y, z: c.z, ax: ax, ay: ay, az: az }); if (B._ciwsShots.length > 12) B._ciwsShots.shift();
       try { if (AC.Audio && AC.Audio.ciwsPass) AC.Audio.ciwsPass(Math.sqrt(bestD), 0); } catch (e2) {}
-      c.cd = 0.20 + Math.random() * 0.05;
+      c.cd = CIWS_CD;
     }
   }
 
@@ -781,7 +836,7 @@
         }
       }
     }
-    updateTimerHud();
+    updateTimerHud(); updateThreatHud();
     if (B.scoreboard) renderScoreboard();
     if (B.menuOpen) fillMenu();
   }

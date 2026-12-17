@@ -1968,18 +1968,21 @@
        海岸带沙滩、内陆丘陵、公路、村落、基地与海上舰群均为本函数直接建模。 */
     _buildCoast(scene) {
       const group = new THREE.Group();
-      const NX = 256, NT = 80, X0 = -36000, X1 = 36000, DEPTH = 34000;
+      const NX = 512, NT = 64, X0 = -36000, X1 = 36000, DEPTH = 34000, LAND_T0 = 0.004;
       const coastZ = function (x) { return -2300 + 520 * Math.sin(x / 4200) + 220 * Math.sin(x / 1250 + 1.1); };
       const landH = function (x, t) {
         if (t <= 0) return -28;
         const s = Math.pow(t, 0.58);
         const ridge = 0.58 + 0.20 * Math.sin(x / 2300 + t * 7.1) + 0.14 * Math.sin(x / 930 - t * 13.3) + 0.08 * Math.sin(x / 410 + t * 31);
-        let h = 12 + 600 * s * Math.max(0.2, ridge) + 42 * Math.sin(x / 1700 + t * 21);
+        /* 第 156 轮：近海最低地势抬到 75m 以上。旧公式在正弦负半周可使首行高度落到 0m，
+           那几段恰是用户截图中的小海湾闪动区，会与 y=0 海面严格共面。现全陆地高度恒高于海面，
+           只有竖直岸壁与海面相交。 */
+        let h = 75 + 600 * s * Math.max(0.2, ridge) + 42 * Math.sin(x / 1700 + t * 21);
         /* 第 146 轮：第一行海岸顶点压到海面以下 7m 并快速抬升，避免陆地平面与动态海面同高共面造成闪烁/深度竞争。 */
         /* 第 151 轮：第一行压到 -28m，且只在 t<0.004（约136m）内快速抬升到陆地高度，
            让陆海相交线极窄，避免大面积近共面三角与动态海面产生深度竞争闪烁。 */
         const edge = Math.min(1, t / 0.004);
-        return -28 + (Math.max(0, h) + 28) * Math.pow(edge, 0.72);
+        return -28 + (Math.max(75, h) + 28) * Math.pow(edge, 0.72);
       };
       const tAt = function (x, z) { return (coastZ(x) - z) / DEPTH; };
       const hAt = function (x, z) { const t = tAt(x, z); return (t <= 0 || t > 1) ? 0 : landH(x, t); };
@@ -2037,13 +2040,13 @@
       });
       const pos = [], col = [], uv = [], idx = [];
       for (let j = 0; j <= NT; j++) {
-        const t = j / NT;
+        const t = LAND_T0 + (j / NT) * (1 - LAND_T0);
         for (let i = 0; i <= NX; i++) {
           const x = X0 + (X1 - X0) * i / NX;
           const z = coastZ(x) - t * DEPTH;
           const y = landH(x, t);
           pos.push(x, y, z);
-          uv.push(i / NX, j / NT);
+          uv.push(i / NX, t);
           let r, g, b;
           if (t < 0.018) { r = 0.78; g = 0.69; b = 0.50; }
           else { const v = 0.5 + 0.5 * Math.sin(x / 1700 + t * 19); const hfac = Math.min(1, y / 520); r = 0.16 + 0.17 * v + 0.14 * hfac; g = 0.30 + 0.15 * v - 0.06 * hfac; b = 0.13 + 0.09 * v - 0.04 * hfac; }
@@ -2173,6 +2176,19 @@
           }
         } catch (eShip) { buildFallbackShips(); }
       } else { buildFallbackShips(); }
+      /* 第 155 轮：彻底去除水平陆面与海面的共面区域。陆地高度场从 LAND_T0=0.004 处起始（高度已高于海面数十米），
+         原来水下缓坡改为一段竖直沙质岸壁，岸壁从 +顶部到底部 -40m，与平面海面只形成一条竖直线相交，不再有大面积浅角深度竞争。 */
+      (function () {
+        const segs = 512, bp = [], bi = [];
+        for (let i = 0; i <= segs; i++) {
+          const x = X0 + (X1 - X0) * i / segs, z = coastZ(x) - LAND_T0 * DEPTH, top = hAt(x, z) + 1;
+          bp.push(x, top, z, x, -40, z - 18);
+          if (i < segs) { const a = i * 2; bi.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+        }
+        const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(bp, 3)); bg.setIndex(bi); bg.computeVertexNormals();
+        const bm = new THREE.MeshLambertMaterial({ color: 0xc9b894, side: THREE.DoubleSide }); bm.polygonOffset = true; bm.polygonOffsetFactor = 1; bm.polygonOffsetUnits = 1;
+        const bank = new THREE.Mesh(bg, bm); bank.frustumCulled = false; group.add(bank);
+      })();
       /* 第 153 轮：沿海地标。灯塔、栈桥码头、小镇广场、风力发电机与可见的近防炮塔模型。 */
       const landmarkGroup = new THREE.Group();
       const addMesh = function (geo, mat, x, y, z, ry) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (ry) m.rotation.y = ry; landmarkGroup.add(m); return m; };
@@ -2215,7 +2231,7 @@
         const fm = new THREE.MeshBasicMaterial({ color: 0xeaf7f2, transparent: true, opacity: opacity, depthWrite: false, side: THREE.DoubleSide }); fm.polygonOffset = true; fm.polygonOffsetFactor = -1; fm.polygonOffsetUnits = -1;
         const mesh = new THREE.Mesh(fg, fm); mesh.renderOrder = 2; mesh.frustumCulled = false; group.add(mesh);
       };
-      addFoam(35, 58, 0.20); addFoam(8, 30, 0.28);
+      /* 第 155 轮：移除会在海面留下明显线条的平铺浪花面片，改用竖直岸壁与海平面自然相交。 */
       /* 第 151 轮：空气墙外陆地远处的高楼群（只放在陆地一侧，海上不放）。
          低模方盒加窗格贴图与少量屋顶冠部，足够在远景中建立城市天际线氛围。 */
       const towerMats = [0x81949b, 0x9aa9ac, 0xa7a39a, 0x6f8793].map(function (c) { return new THREE.MeshLambertMaterial({ color: c, map: towerTex, emissive: 0x28220f }); });
