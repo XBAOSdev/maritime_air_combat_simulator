@@ -3032,3 +3032,32 @@ body.mp-deploy-on #kbHints, body.mp-deploy-on #touchLayer, body.mp-deploy-on #tc
 #touchLayer.lay-ergo .tc-throttle { right: 4mm; bottom: 10mm; width: 10mm; height: min(46mm, 27vh); }
 #touchLayer.lay-ergo #tcStick { width: 30mm; height: 30mm; left: 4mm; bottom: 11mm; }
 @media (max-height: 420px) { #touchLayer { --stk-sz: 26mm; --stk-b: 9mm; --aux-b: 50mm; } #touchLayer.lay-ergo #tcStick { width: 26mm; height: 26mm; } #touchLayer.lay-ergo #tcGun { width: 19mm; height: 19mm; right: 18mm; bottom: 17mm; } #touchLayer.lay-ergo #tcFlare { right: 38mm; bottom: 17mm; width: 14mm; height: 14mm; } #touchLayer.lay-ergo #tcMissile { right: 38mm; bottom: 33mm; width: 16mm; height: 16mm; } }
+
+/* 第 183 轮：保留原右手两列按重要性排列，对齐成规整的两列，不新增中间列。 */
+#touchLayer { --tc-pw: 21mm; --tc-ph: 10mm; --tc-gap: 2mm; --tc-l: max(4mm, env(safe-area-inset-left)); --tc-t: max(4mm, env(safe-area-inset-top)); --tc-r: max(4mm, env(safe-area-inset-right)); --stk-sz: 30mm; --stk-l: 4mm; --stk-b: 11mm; --th-h: 49mm; }
+#touchLayer #tcPause, #touchLayer #tcOrder, #touchLayer #tcLook { width: 21mm; height: 10mm; font-size: 2.9mm; letter-spacing: .02em; white-space: nowrap; display: flex; align-items: center; justify-content: center; padding: 0; }
+#touchLayer #tcPause { left: var(--tc-l); top: var(--tc-t); }
+#touchLayer #tcOrder { left: var(--tc-l); top: calc(var(--tc-t) + var(--tc-ph) + var(--tc-gap)); }
+#touchLayer #tcLook { left: var(--tc-l); top: calc(var(--tc-t) + (var(--tc-ph) + var(--tc-gap)) * 2); }
+#touchLayer.lay-ergo:not(.lay-lh) .tc-actions { position: absolute; left: auto; right: 19mm; top: auto; bottom: 10mm; width: 40mm; height: 61mm; display: block; padding: 0; pointer-events: none; }
+#touchLayer.lay-ergo:not(.lay-lh) .tc-actions > .tc-btn { position: absolute; left: auto; padding: 0; white-space: nowrap; letter-spacing: .02em; display: flex; align-items: center; justify-content: center; }
+/* 右列更靠近右手拇指：底部雷达、主按钮机炮、上方瞄准、最上加力 */
+#touchLayer.lay-ergo:not(.lay-lh) #tcRadar { right: 0; bottom: 0; width: 21mm; height: 11mm; font-size: 2.6mm; }
+#touchLayer.lay-ergo:not(.lay-lh) #tcGun { right: 0; bottom: 13mm; width: 21mm; height: 21mm; font-size: 3.5mm; }
+#touchLayer.lay-ergo:not(.lay-lh) #tcAim { right: 0; bottom: 36mm; width: 21mm; height: 12mm; font-size: 2.7mm; }
+#touchLayer.lay-ergo:not(.lay-lh) #tcBurner { left: calc(100% + 3.5mm); right: auto; bottom: calc(var(--th-h) + 2mm); width: 13mm; height: 10mm; font-size: 2.8mm; }
+/* 左列在机炮左侧：底部干扰与机炮底边对齐、上方导弹、最上后视 */
+#touchLayer.lay-ergo:not(.lay-lh) #tcFlare { right: 23mm; bottom: 13mm; width: 17mm; height: 15mm; font-size: 2.7mm; }
+#touchLayer.lay-ergo:not(.lay-lh) #tcMissile { right: 23mm; bottom: 30mm; width: 17mm; height: 17mm; font-size: 2.8mm; }
+#touchLayer.lay-ergo:not(.lay-lh) #tcRear { right: 23mm; bottom: 50mm; width: 17mm; height: 11mm; font-size: 2.7mm; }
+/* 最右缘仅保留油门条与上方航行灯，同列对齐 */
+#touchLayer.lay-ergo:not(.lay-lh) #tcLights { right: 0; left: auto; bottom: 50mm; width: 21mm; height: 11mm; font-size: 2.7mm; }
+#touchLayer.lay-ergo:not(.lay-lh) .tc-throttle { right: 4mm; bottom: 10mm; width: 10mm; height: var(--th-h); }
+#touchLayer.lay-ergo:not(.lay-lh) .tc-th-label { right: 3mm; bottom: 1.5mm; width: 12mm; font-size: 2.4mm; letter-spacing: .03em; writing-mode: horizontal-tb; text-align: center; }
+#touchLayer.lay-ergo:not(.lay-lh) #tcStick { left: 4mm; bottom: 11mm; width: 30mm; height: 30mm; }
+#touchLayer.lay-ergo:not(.lay-lh) .tc-actions > .tc-btn .tc-ammo { font-size: 2.3mm; right: .8mm; bottom: .5mm; line-height: 1; letter-spacing: 0; }
+@media (max-height: 420px) { #touchLayer { --stk-sz: 26mm; --stk-b: 9mm; --th-h: 49mm; } #touchLayer.lay-ergo:not(.lay-lh) #tcStick { width: 26mm; height: 26mm; } }
+
+/* 第 185 轮：虚拟摇杆待机隐藏，按下空白处才在手指落点显示浮动摇杆。 */
+#touchLayer #tcStick { opacity: 0; pointer-events: none; }
+#touchLayer #tcStick.tc-stick-live { opacity: 1; }

@@ -312,6 +312,7 @@
         if (fx == null) {
           /* 固定摇杆：以本体中心为原点（捕获收拢后续事件，实测可靠） */
           floatMode = false;
+          zone.classList.add('tc-stick-live');
           try { zone.setPointerCapture(pid); } catch (err) { /* 忽略 */ }
           var r = zone.getBoundingClientRect();
           cx = r.left + r.width * 0.5;
@@ -321,6 +322,7 @@
           /* 浮动摇杆：以按下点为原点，本体整体搬过去（夹在视口内不出屏）。
              不做 setPointerCapture —— move/up 走 document 捕获阶段跟手。 */
           floatMode = true;
+          if (!(AC.Player && AC.Player.lookOn)) zone.classList.add('tc-stick-live');
           var hw = zone.offsetWidth * 0.5;
           var hh = zone.offsetHeight * 0.5;
           var x = Math.max(hw + 6, Math.min(window.innerWidth - hw - 6, fx));
@@ -355,6 +357,7 @@
           }
         }
         /* 杆量不归零：交给 startGlide 缓慢归中（带惯性的回稳手感） */
+        zone.classList.remove('tc-stick-live');
         if (floatMode) {
           floatMode = false;
           zone.style.left = '';

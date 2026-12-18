@@ -2076,37 +2076,7 @@
             }
           }
 
-          /* ---------- A2 · 开关板 + 断路器排 ----------
-             开关板用**现成的** matSwitch / TX.swpanel()：那块贴图本来就是
-             为"缩小后仍读得出是开关板"画的，此前在舱内一直没被用上。
-             tilt：绕 Y 轴 9° 朝飞行员微倾（真实面板朝向）。 */
-          const swZ = -1.06, swY = 0.30;
-          const swW = 0.26, swH = 0.30, swD = 0.020;
-          const swTilt = 0.16;
-          const sw = plate(sx, swZ, swY, swW, swH, swD, matSwitch, swTilt);
-          sw.rotation.y = -sx * swTilt;        // 微倾：面板法线朝舱内偏转
-          add2(sw, 'swPanel' + side);
-          /* 外框（比板再亮一档的金属框）：比板略大，所以也按它的**外框宽度**
-             算摆幅（0.26 + 0.022），否则框的角会比板先捅穿。 */
-          const fr = plate(sx, swZ, swY, swW + 0.022, swH + 0.022,
-            swD * 0.6, matMetal, swTilt);
-          fr.rotation.y = -sx * swTilt;
-          add2(fr, 'swFrame' + side);
-
-          /* 断路器排：两行 × 5 个 = 10 个（板下方） */
-          const cbZ = -1.06, cbTop = 0.105, cbGapY = 0.038, cbGapZ = 0.042;
-          for (let row = 0; row < 2; row++) {
-            for (let col = 0; col < 5; col++) {
-              const cz = cbZ - 0.084 + col * cbGapZ;
-              const cy = cbTop - row * cbGapY;
-              add2(knob(sx, cz, cy, 0.010, 0.026, matRubber), 'cbRow' + side + row + col);
-              /* 顶端一点青色指示（面积极小，只做点缀） */
-              const tip = knob(sx, cz, cy, 0.0045, 0.031, matTrim);
-              add2(tip, 'cbTip' + side + row + col);
-            }
-          }
-
-﻿          /* ---------- A3 · 右：侧壁操纵台面板 ----------
+          /* ---------- A3 · 右：侧壁操纵台面板 ----------
              【第 108 轮】左边那条"墙上油门轨 + 滑块"整段删除：油门已经搬到
              侧台台面上的油门台（见 A7 的 throttleQuadrant），墙上再来一条
              就是两台油门，而且它用的仍是"贴图重复"的老做法。

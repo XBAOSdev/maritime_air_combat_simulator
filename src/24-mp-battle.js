@@ -172,7 +172,7 @@
     if (killer) feedPush({ k: 'kill', kn: killer.n, kt: killer.t, vn: victim.n, vt: victim.t, cause: cause || 'gun' });
     else feedPush({ k: 'death', vn: victim.n, vt: victim.t, cause: cause || 'crash' });
   }
-  function noteAttacker(attacker, cause) { B._pendingKiller = attacker || null; B._pendingKillerAt = Date.now(); B._pendingCause = cause || 'gun'; }
+  function noteAttacker(attacker, cause, shooterId) { B._pendingKiller = attacker || null; B._pendingShooterId = shooterId || ''; B._pendingKillerAt = Date.now(); B._pendingCause = cause || 'gun'; }
   function onEnemyKilled(enemy, owner, shooter, cause) {
     if (B.role !== 'host' || !enemy) return;
     var isPlayer = enemy.mpId && enemy.mpId.indexOf('npc_') !== 0;
@@ -203,6 +203,8 @@
     if (targetId === 'host') {
       if (AC.Player && AC.Player.alive) {
         var hb = AC.Player.health;
+        /* 第 180 轮：先记录射手，再造成伤害；applyDamage 内部会同步触发 onLocalDeath。 */
+        noteAttacker(null, cause, shooterId);
         try { AC.Player.applyDamage(dmg, AC.Player.pos.x, AC.Player.pos.y, AC.Player.pos.z, cause); } catch (e) {}
         killed = hb > 0 && (!AC.Player.alive || AC.Player.health <= 0); if (killed) pts = 100;
       }
@@ -1069,10 +1071,13 @@
   function onLocalDeath() {
     if (B.role === 'host') {
       B.deathsBy.host = (B.deathsBy.host || 0) + 1;
-      var _ka = (B._pendingKiller && Date.now() - B._pendingKillerAt < 3500) ? B._pendingKiller : null;
-      var _ki = null; if (_ka) { if (_ka._mpAiName) _ki = feedAi(_ka); else if (_ka === AC.Player) _ki = feedPlayer('host'); else if (_ka.mpId) _ki = feedActorFromId(_ka.mpId); }
+      var _fresh = (B._pendingKillerAt && Date.now() - B._pendingKillerAt < 3500);
+      var _ka = (_fresh && B._pendingKiller) ? B._pendingKiller : null;
+      var _ki = null;
+      if (_fresh && B._pendingShooterId) _ki = feedActorFromId(B._pendingShooterId);
+      if (!_ki && _ka) { if (_ka._mpAiName) _ki = feedAi(_ka); else if (_ka === AC.Player) _ki = feedPlayer('host'); else if (_ka.mpId) _ki = feedActorFromId(_ka.mpId); }
       recordDeathEvent('host', feedPlayer('host'), _ki, _ki ? (B._pendingCause || 'gun') : 'crash');
-      B._pendingKiller = null;
+      B._pendingKiller = null; B._pendingShooterId = '';
     }
   }
   function onDeathTimer() { if (!B.respawning) startRespawn(); }
