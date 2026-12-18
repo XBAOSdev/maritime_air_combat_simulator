@@ -4516,6 +4516,13 @@
 
     /* 第 177 轮：自由视角下的可点击座舱热点。模型/旧仪表可用 userData.clickable + onClick 或 registerClickable。
        clickAt 接收屏幕像素；clickScreenCenter 从准星中心发射。返回是否命中并消费该次点击。 */
+    cycleMFDPage() {
+      var order = ['fcs', 'tgt', 'threat'], i = order.indexOf(this._page);
+      var next = order[(i + 1 + order.length) % order.length];
+      this._page = next; this._pageWant = null; this._pageFade = 0.10; this._manualPageUntil = Date.now() + 5000;
+      if (AC.Audio && AC.Audio.uiClick) { try { AC.Audio.uiClick(); } catch (e) {} }
+      return next;
+    },
     registerClickable(object, handler) { if (!object) return; object.userData.clickable = true; if (handler) object.userData.onClick = handler; },
     _clickNdc(nx, ny) {
       const P = AC.Player; if (!P || !P.camera || !this.group || !THREE || !THREE.Raycaster) return false;
@@ -4534,7 +4541,8 @@
           const hitObj = hits[i].object;
           if (hitObj && /Screen$/i.test(hitObj.name || '')) {
             hitObj.userData.clickable = true; this.lastHotspot = hitObj.name;
-            if (typeof this.onHotspotClick === 'function') this.onHotspotClick(hitObj, hits[i]);
+            if (/jetStateUnitScreen|jetScreen/i.test(hitObj.name || '') && this.cycleMFDPage) this.cycleMFDPage();
+            else if (typeof this.onHotspotClick === 'function') this.onHotspotClick(hitObj, hits[i]);
             return true;
           }
         }
@@ -4680,6 +4688,7 @@
         this._pageDwell = 0;
         return;
       }
+      if (this._manualPageUntil) { if (Date.now() < this._manualPageUntil) return; this._manualPageUntil = 0; }
       const want = this._pageWantNow(G, P);
       this._pageDwell += dt;
       if (want === this._page) {           // 已经是目标页：清掉挂起的候选
