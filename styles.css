@@ -3005,3 +3005,30 @@ body.mp-deploy-on #kbHints, body.mp-deploy-on #touchLayer, body.mp-deploy-on #tc
 .mpr-mapmeta strong { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .mpr-map-tag { font-size: 9px; padding: 1px 4px; }
 @media (max-width: 480px) { .mp-map-name { font-size: 12px; } .mp-map-tag { flex-basis: auto; } }
+
+/* 第 175 轮：联机实时战况提示，固定在左上按钮组右侧，不抢触控 */
+.mp-feed { position: fixed; z-index: 336; display: flex; flex-direction: column; gap: 3px; pointer-events: none; max-width: min(36vw, 300px); color: #e7ece4; font-family: 'Source Han Sans SC', sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,.85); }
+.mp-feed.hidden { display: none !important; }
+.mp-feed-row { display: flex; align-items: center; gap: 5px; padding: 3px 8px; border-left: 2px solid rgba(196,208,198,.36); background: rgba(8,14,15,.56); font-size: 12px; line-height: 1.35; letter-spacing: .03em; white-space: nowrap; overflow: hidden; }
+.mp-feed .feed-a { color: #7fd2ff; }
+.mp-feed .feed-b { color: #ff8278; }
+.mp-feed .feed-arrow { color: rgba(240,220,180,.78); font-size: 12px; }
+.mp-feed .feed-tail { color: rgba(214,224,216,.8); }
+@media (max-width: 760px), (pointer: coarse) {
+  .mp-feed { max-width: 32vw; gap: 2px; }
+  .mp-feed-row { padding: 2px 6px; font-size: 10.5px; gap: 4px; }
+}
+
+/* 第 175 轮：触控按钮绝对尺寸（CSS 1mm=96dpi 参考像素，不再随 vw/vh 任意放大），全部用 mm 定位避免重叠 */
+#touchLayer { --tc-pw: 16mm; --tc-ph: 9mm; --tc-gap: 2mm; --tc-l: max(3mm, env(safe-area-inset-left)); --tc-t: max(3mm, env(safe-area-inset-top)); --tc-r: max(3mm, env(safe-area-inset-right)); --stk-sz: 30mm; --stk-l: 4mm; --stk-b: 11mm; --aux-b: 52mm; }
+#touchLayer .tc-pause { width: 16mm; height: 9mm; font-size: 3.2mm; }
+#touchLayer.lay-ergo #tcGun { left: auto; right: 19mm; bottom: 19mm; width: 21mm; height: 21mm; font-size: 4mm; }
+#touchLayer.lay-ergo #tcFlare { left: auto; right: 40mm; bottom: 19mm; width: 15mm; height: 15mm; font-size: 3mm; }
+#touchLayer.lay-ergo #tcMissile { left: auto; right: 40mm; bottom: 37mm; width: 17mm; height: 17mm; font-size: 3.2mm; }
+#touchLayer.lay-ergo #tcAim { left: auto; right: 21mm; bottom: 43mm; width: 16mm; height: 12mm; font-size: 3mm; }
+#touchLayer.lay-ergo #tcRadar { left: auto; right: 22mm; bottom: 7mm; width: 14mm; height: 10mm; font-size: 2.8mm; }
+#touchLayer.lay-ergo #tcBurner { left: auto; right: 19mm; bottom: 58mm; width: 17mm; height: 11mm; font-size: 3mm; }
+#touchLayer.lay-ergo #tcRear { left: auto; right: 39mm; bottom: 58mm; width: 15mm; height: 11mm; font-size: 3mm; }
+#touchLayer.lay-ergo .tc-throttle { right: 4mm; bottom: 10mm; width: 10mm; height: min(46mm, 27vh); }
+#touchLayer.lay-ergo #tcStick { width: 30mm; height: 30mm; left: 4mm; bottom: 11mm; }
+@media (max-height: 420px) { #touchLayer { --stk-sz: 26mm; --stk-b: 9mm; --aux-b: 50mm; } #touchLayer.lay-ergo #tcStick { width: 26mm; height: 26mm; } #touchLayer.lay-ergo #tcGun { width: 19mm; height: 19mm; right: 18mm; bottom: 17mm; } #touchLayer.lay-ergo #tcFlare { right: 38mm; bottom: 17mm; width: 14mm; height: 14mm; } #touchLayer.lay-ergo #tcMissile { right: 38mm; bottom: 33mm; width: 16mm; height: 16mm; } }

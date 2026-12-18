@@ -530,7 +530,7 @@
 
       /* 武器区（右下） */
       hold('tcGun',
-        function () { var p = P(); if (p) p.input.fire = true; },
+        function () { var p = P(); if (!p) return; if (p.lookOn) { if (AC.Cockpit && AC.Cockpit.clickScreenCenter) AC.Cockpit.clickScreenCenter(); return; } p.input.fire = true; },
         function () { var p = P(); if (p) p.input.fire = false; });
       /* 导弹：点按发射。加去抖 —— 触屏连点很容易瞬间把全部导弹打光 */
       var lastMsl = 0;
@@ -574,10 +574,7 @@
         var Z = (CFG.player && CFG.player.camera && CFG.player.camera.zoom) || {};
         var top = (Z.levels && Z.levels.length - 1) || 2;
         p.zoomIndex = (p.zoomIndex === top) ? 0 : top;
-        var k = (Z.levels && Z.levels[p.zoomIndex]) || 1;
-        if (AC.Game && AC.Game.toast) {
-          AC.Game.toast(p.zoomIndex ? '瞄准视场 ' + k.toFixed(2) + ' 倍' : '视场 正常', '');
-        }
+        /* 第 177 轮：瞄准视场仅改变 zoomIndex，不再弹中下方提示（PC 早已无提示，触屏同步移除）。 */
       });
 
       /* 雷达按钮（第 77 轮：一钮两义）
@@ -632,6 +629,8 @@
 
       /* 暂停（对应 Esc） */
       tap('tcPause', function () {
+        /* 第 175 轮：只要从房间启动（Game._mpBattle 存在），暂停键必须交给联机菜单，禁止进入单人 paused。 */
+        if (AC.Game && AC.Game._mpBattle) return;
         if (AC.Game && AC.Game.state === 'playing') AC.Game.setState('paused');
       });
 
@@ -721,6 +720,8 @@
       var G = AC.Game || {};
 
       /* ---- 机炮：锁定呼吸 / 过热红闪（过热时按下无效，用红闪表达不可用） ---- */
+      var _gunBtn = $('tcGun');
+      if (_gunBtn && _gunBtn.firstChild && _gunBtn.firstChild.nodeType === 3) { var _glab = P.lookOn ? '点击' : '机炮'; if (_gunBtn.firstChild.nodeValue !== _glab) _gunBtn.firstChild.nodeValue = _glab; }
       this._cue('tcGun', 'cue-lock', !!(P.gunTarget || P.gunLocked));
       this._cue('tcGun', 'cue-danger', !!P.overheated);
 

@@ -410,6 +410,16 @@
         if (AC.Touch && AC.Touch.isActive()) return;   // 触控模式：开火由触控按钮接管
         if (AC.Game && AC.Game.state !== 'playing') return;
         if (AC.MP && AC.MP.Battle && AC.MP.Battle.isInputBlocked && AC.MP.Battle.isInputBlocked()) return;
+        /* 第 177 轮：自由视角下左键用于点击座舱屏幕/按钮，不再开火；锁定时从准星中心拾取。 */
+        if (self.lookOn) {
+          if (e.button === 0 && AC.Cockpit) {
+            var handled = false;
+            if (self.pointerLocked && AC.Cockpit.clickScreenCenter) handled = AC.Cockpit.clickScreenCenter();
+            else if (AC.Cockpit.clickAt) handled = AC.Cockpit.clickAt(e.clientX, e.clientY);
+            if (handled) e.preventDefault();
+          }
+          return;
+        }
         if (e.button === 0) self.input.fire = true;
         if (e.button === 2) self.input.missileFire = true;
         /* 【第 109 轮】中键：给当前锁定目标打"吊舱标记"（最高优先级）。
@@ -541,6 +551,7 @@
     /* 开关。两种输入共用这里（F 键 / 触屏「自由视角」），状态只有这一份。 */
     toggleFreeLook() {
       this.lookOn = !this.lookOn;
+      if (this.lookOn && this.input) this.input.fire = false;
       if (AC.Audio) AC.Audio.uiClick();
       /* 【第 109 轮】开关自由视角不再弹提示：F 键 / 触屏键本身就是明确的
          开关动作，再弹一条"自由视角 开/关"只是在屏幕上多盖一块东西。 */
@@ -1459,6 +1470,7 @@
 
       const m = AC.Projectiles.launchMissile({
         owner: 'player',
+        shooter: this,
         x: _v.x, y: _v.y, z: _v.z,
         dx: this.forward.x, dy: this.forward.y, dz: this.forward.z,
         speed: spec.launchSpeed,

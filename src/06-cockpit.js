@@ -4514,6 +4514,40 @@
       return this._levelCanvas.toDataURL('image/png');
     },
 
+    /* 第 177 轮：自由视角下的可点击座舱热点。模型/旧仪表可用 userData.clickable + onClick 或 registerClickable。
+       clickAt 接收屏幕像素；clickScreenCenter 从准星中心发射。返回是否命中并消费该次点击。 */
+    registerClickable(object, handler) { if (!object) return; object.userData.clickable = true; if (handler) object.userData.onClick = handler; },
+    _clickNdc(nx, ny) {
+      const P = AC.Player; if (!P || !P.camera || !this.group || !THREE || !THREE.Raycaster) return false;
+      try {
+        const rc = new THREE.Raycaster(); rc.setFromCamera({ x: nx, y: ny }, P.camera);
+        const hits = rc.intersectObject(this.group, true);
+        for (let i = 0; i < hits.length; i++) {
+          let o = hits[i].object;
+          while (o && o !== this.group) {
+            if (o.userData && (o.userData.clickable || typeof o.userData.onClick === 'function')) {
+              if (typeof o.userData.onClick === 'function') o.userData.onClick(o, hits[i]); else if (this.onHotspotClick) this.onHotspotClick(o, hits[i]);
+              this.lastHotspot = o.name || o.id || 'hotspot'; return true;
+            }
+            o = o.parent;
+          }
+          const hitObj = hits[i].object;
+          if (hitObj && /Screen$/i.test(hitObj.name || '')) {
+            hitObj.userData.clickable = true; this.lastHotspot = hitObj.name;
+            if (typeof this.onHotspotClick === 'function') this.onHotspotClick(hitObj, hits[i]);
+            return true;
+          }
+        }
+      } catch (e) {}
+      return false;
+    },
+    clickAt(clientX, clientY) {
+      const cv = document.getElementById('gl'); if (!cv) return false;
+      const r = cv.getBoundingClientRect(); if (!r.width || !r.height) return false;
+      return this._clickNdc(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    },
+    clickScreenCenter() { return this._clickNdc(0, 0); },
+
     setVisible(v) {
       if (this.group) this.group.visible = v;
     },

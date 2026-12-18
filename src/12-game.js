@@ -263,7 +263,7 @@
            玩家 —— 友军击落的敌机也会跳"+200 击落"，这就是"不是我打的
            却有击杀提示"的根源。现在只有**玩家自己**造成的伤害才走玩家的
            反馈链路；友军的战绩不再加给玩家（也不发击落音效与飘字）。 */
-        onEnemyDamaged(enemy, damage, x, y, z, owner, cause) {
+        onEnemyDamaged(enemy, damage, x, y, z, owner, cause, shooter) {
           if (!enemy.alive) return;
           if (owner !== 'player') {
             // 友军造成的伤害：照常结算血量，但不进玩家的任何统计与提示
@@ -273,12 +273,14 @@
                来源（未来的环境伤害/友军误伤），那些不该被听成"僚机在报点"。
                结算逻辑零改动：applyDamage 的返回值原来就没人接。 */
             if (splashed && owner === 'ally') AC.Audio.wingmanRadio('kill');
+            if (splashed && enemy && self._mpBattle && self._mpBattle.onEnemyKilled) self._mpBattle.onEnemyKilled(enemy, owner, shooter, cause);
             return;
           }
           const killed = enemy.applyDamage(damage, x, y, z, cause);
           self.hits++;
 
           if (killed) {
+            if (self._mpBattle && self._mpBattle.onEnemyKilled) self._mpBattle.onEnemyKilled(enemy, owner, shooter, cause);
             self.kills++;
             /* 【第 57 轮】对海模式的空战收益按 `sea.score.airKillMul` 折算：
                31 vs 31 的目标密度下击落远比无尽波次容易，不打折的话
@@ -303,8 +305,9 @@
 
         /* kind = 伤害来源（'missile' / undefined）。导弹命中要用战斗部爆炸
            音，与机炮命中的"叮"明确区分 —— 所以这里只做透传。 */
-        onPlayerDamaged(damage, x, y, z, kind) {
+        onPlayerDamaged(damage, x, y, z, kind, attacker) {
           if (!AC.Player.alive) return;
+          if (self._mpBattle && self._mpBattle.noteAttacker) self._mpBattle.noteAttacker(attacker, kind);
           const before = AC.Player.health;
           AC.Player.applyDamage(damage, x, y, z, kind);
           if (before > 0 && AC.Player.health <= 0) {
@@ -316,10 +319,11 @@
 
         /* 友军受伤：不给玩家 +分数，但要有明确反馈 —— 友军是资源，
            损失掉的是"帮你分担火力的人"。 */
-        onAllyDamaged(ally, damage, x, y, z) {
+        onAllyDamaged(ally, damage, x, y, z, shooter, cause) {
           if (!ally.alive) return;
-          const killed = ally.applyDamage(damage, x, y, z);
+          const killed = ally.applyDamage(damage, x, y, z, cause);
           if (killed) {
+            if (self._mpBattle && self._mpBattle.onAllyKilled) self._mpBattle.onAllyKilled(ally, shooter, cause);
             self.allyLosses++;
             AC.HUD.markAllyLoss();
             /* 僚机通讯（氛围音）：'loss' = 三声急促的"Mayday" */

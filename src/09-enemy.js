@@ -2188,6 +2188,7 @@
 
       AC.Projectiles.enemyFire({ x: ox, y: oy, z: oz }, AIM_DIR, gun, {
         owner: this.isAlly ? 'ally' : 'enemy',
+        shooter: this,
         spreadMul: spreadMul,
         /* 长点射让 AI 的弹量翻了好几倍，单发伤害相应下调 ——
            要的是"看得见的弹雨"，不是"瞬间被打爆"。 */
@@ -2208,6 +2209,7 @@
 
       AC.Projectiles.launchMissile({
         owner: this.isAlly ? 'ally' : 'enemy',
+        shooter: this,
         x: ox, y: oy, z: oz,
         dx: this.dir.x, dy: this.dir.y, dz: this.dir.z,
         speed: spec.launchSpeed,

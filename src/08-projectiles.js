@@ -212,7 +212,7 @@
       if (!b) return null;    // 池满则丢弃（正常不会发生）
 
       b.active = true;
-      b.owner = opt.owner;
+      b.owner = opt.owner; b.shooter = opt.shooter || null;
       b.mesh.material = opt.owner === 'player' ? this.matPlayer
         : (opt.owner === 'ally' ? this.matAlly : this.matEnemy);
       b.mesh.visible = true;
@@ -319,7 +319,8 @@
         vz: (dz / dl) * gunSpec.speed,
         life: gunSpec.life,
         damage: gunSpec.damage * (opt.damageScale || 1),
-        tracer: 20
+        tracer: 20,
+        shooter: opt.shooter || null
       });
     },
 
@@ -337,7 +338,7 @@
       /* 导弹是对象池复用的：航迹采样状态必须清干净，否则本次发射
          会拿上一次的航迹头连线，在发射点拉出一条几十上百米的假烟。 */
       m._tq = null; m._thOK = 0; m._trailT = 0;
-      m.owner = opt.owner;
+      m.owner = opt.owner; m.shooter = opt.shooter || null;
       m.ownerSide = opt.owner === 'enemy' ? 'red' : 'blue';
       m.mesh.visible = true;
       m.x = opt.x; m.y = opt.y; m.z = opt.z;
@@ -474,7 +475,7 @@
                  固定结算，不再随机型/伤害缩放浮动 —— 数值语义一目了然，
                  调平衡只动 CFG。 */
               handlers.onPlayerDamaged(
-                CFG.combat.playerGunHitDamage || b.damage, b.x, b.y, b.z);
+                CFG.combat.playerGunHitDamage || b.damage, b.x, b.y, b.z, 'gun', b.shooter);
               hit = true;
             }
           }
@@ -484,7 +485,7 @@
               if (!a.alive) continue;
               const d = U.distPointSegment(a.x, a.y, a.z, b.px, b.py, b.pz, b.x, b.y, b.z);
               if (d <= a.hitRadius) {
-                handlers.onAllyDamaged(a, b.damage, b.x, b.y, b.z);
+                handlers.onAllyDamaged(a, b.damage, b.x, b.y, b.z, b.shooter, 'gun');
                 hit = true;
                 break;
               }
@@ -502,7 +503,7 @@
             if (d <= e.hitRadius) {
               /* 【本轮新增】把子弹归属传给结算层 —— 友军击落的敌机
                  不能再记到玩家头上（命中/击杀提示与得分都按归属分流）。 */
-              handlers.onEnemyDamaged(e, b.damage, b.x, b.y, b.z, b.owner, 'gun');
+              handlers.onEnemyDamaged(e, b.damage, b.x, b.y, b.z, b.owner, 'gun', b.shooter);
               hit = true;
               break;
             }
@@ -984,7 +985,7 @@
             const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
             if (d > blast + e.hitRadius) continue;
             const k = U.clamp(1 - (d - e.hitRadius) / blast, 0.35, 1);
-            handlers.onEnemyDamaged(e, spec.damage * k, e.x, e.y, e.z, m.owner, 'missile');
+            handlers.onEnemyDamaged(e, spec.damage * k, e.x, e.y, e.z, m.owner, 'missile', m.shooter);
           }
         }
         /* 对海：舰体吃满伤（直接命中 k=1），邻近的舰按距离衰减。
@@ -1022,13 +1023,13 @@
              注意只改"炸到玩家"这一路：友军导弹打敌机、敌机导弹打友机
              都仍走各自的 missile.damage，三者互不影响。 */
           const pd = (CFG.combat && CFG.combat.playerMissileHitDamage) || spec.damage;
-          handlers.onPlayerDamaged(pd, m.x, m.y, m.z, 'missile');
+          handlers.onPlayerDamaged(pd, m.x, m.y, m.z, 'missile', m.shooter);
         } else if (directTarget.isAlly) {
-          handlers.onAllyDamaged(directTarget, spec.damage, m.x, m.y, m.z);
+          handlers.onAllyDamaged(directTarget, spec.damage, m.x, m.y, m.z, m.shooter, 'missile');
         } else {
           /* 友军导弹打敌机：以前错走 onAllyDamaged（会记成"友机损失"） */
           handlers.onEnemyDamaged(directTarget, spec.damage,
-            directTarget.x, directTarget.y, directTarget.z, 'ally', 'missile');
+            directTarget.x, directTarget.y, directTarget.z, 'ally', 'missile', m.shooter);
         }
       } else {
         /* 未直接命中的敌方导弹：近失弹对我方舰艇也有溅射 */
@@ -1044,7 +1045,7 @@
             const k = U.clamp(1 - d / (blast * 2), 0.2, 0.6);
             /* 近失弹同样按玩家专用伤害折算（40 × 0.2~0.6 = 8~24） */
             const pd = (CFG.combat && CFG.combat.playerMissileHitDamage) || spec.damage;
-            handlers.onPlayerDamaged(pd * k, m.x, m.y, m.z, 'missile');
+            handlers.onPlayerDamaged(pd * k, m.x, m.y, m.z, 'missile', m.shooter);
           }
         }
       }
