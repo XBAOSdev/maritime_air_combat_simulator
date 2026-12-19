@@ -3079,3 +3079,132 @@ body:has(#mpMidTeam:not(.hidden)) #touchLayer,
 body:has(#sheetLayer:not(.hidden)) #touchLayer,
 body:has(#pause:not(.hidden)) #touchLayer,
 body:has(#rotateOverlay:not(.hidden)) #touchLayer { display: none !important; }
+
+/* 第 192 轮：邀请弹窗二维码分栏、紧凑居中与手机适配。 */
+#mpModal.mpm { padding: max(4px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); align-items: center; justify-content: center; }
+.mpm-card { width: min(960px, 100%); max-height: 100%; }
+.mpm-head { padding: 7px 12px 6px; align-items: center; }
+.mpm-body { padding: 6px 12px 6px; }
+.mpm-foot { padding: 5px 12px 6px; }
+.mpm-split { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 12px; align-items: stretch; }
+.mpm-left { min-width: 0; }
+.mpm-qr { min-width: 0; border-left: 1px solid var(--line); padding-left: 12px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 5px; }
+.mpm-qr-title { font-size: 11px; color: #e8c887; letter-spacing: .04em; white-space: nowrap; }
+.mpm-qr-canvas { display: block; width: min(100%, 184px); height: auto; aspect-ratio: 1 / 1; background: #fff; image-rendering: pixelated; border-radius: 2px; box-sizing: content-box; border: 3px solid #fff; }
+.mpm-qr-status { min-height: 2.8em; max-width: 200px; font-size: 10px; line-height: 1.4; color: rgba(192,208,198,.8); text-align: center; }
+.mpm-scan-video { display: block; width: min(100%, 150px); height: 104px; object-fit: cover; border: 1px solid var(--line); background: #020608; border-radius: 2px; }
+.mpm-scan-btn { padding: 4px 10px; font-size: 11px; }
+.mpm-split .mpm-code { height: 54px; min-height: 54px; }
+.mpm-split .mpm-hint { display: none; }
+@media (orientation: portrait), (max-width: 420px) {
+  .mpm-split { grid-template-columns: 1fr; gap: 8px; }
+  .mpm-qr { border-left: 0; border-top: 1px solid var(--line); padding: 8px 0 0; }
+  .mpm-qr-title { display: none; }
+  .mpm-qr-canvas { width: min(46vw, 180px); }
+  .mpm-scan-video { width: min(46vw, 150px); height: 98px; }
+  .mpm-qr-status { max-width: 90%; min-height: 1.2em; }
+}
+@media (max-height: 390px) and (orientation: landscape) {
+  #mpModal.mpm { padding-top: 3px; padding-bottom: 3px; }
+  .mpm-head { padding: 4px 12px 4px; }
+  .mpm-head h2 { font-size: 14px; }
+  .mpm-body { padding: 4px 10px 4px; line-height: 1.45; }
+  .mpm-lead { margin: 0 0 4px; font-size: 12px; }
+  .mpm-actions { margin-top: 5px; gap: 6px; }
+  .mpm-primary { padding: 6px 15px; font-size: 12px; }
+  .mpm-link { font-size: 10.5px; }
+  .mpm-foot { padding: 3px 12px 4px; }
+  .mpm-step { font-size: 10px; }
+  .mpm-msg { font-size: 10px; }
+  .mpm-split { grid-template-columns: minmax(0, 1fr) 172px; gap: 10px; }
+  .mpm-qr { padding-left: 10px; gap: 3px; }
+  .mpm-qr-title { font-size: 10px; }
+  .mpm-qr-canvas { width: min(100%, 140px); }
+  .mpm-scan-video { width: 124px; height: 80px; }
+  .mpm-qr-status { min-height: 1.25em; font-size: 9.5px; max-width: 168px; }
+  .mpm-scan-btn { padding: 3px 8px; font-size: 10px; }
+  .mpm-split .mpm-code { height: 40px; min-height: 40px; font-size: 10px; }
+}
+.mp-confirm { padding: 8px 10px; }
+.mp-confirm-card { max-height: 100%; overflow-y: auto; }
+
+/* 第 192b 轮：弹窗比例与双方式指引。 */
+.mpm-card { width: min(760px, 100%); }
+.mpm-split { grid-template-columns: minmax(0, 1fr) 210px; }
+.mpm-qr { justify-content: center; }
+.mpm-guide { margin: 0 0 6px; font-size: 10.5px; line-height: 1.5; color: rgba(192,208,198,.82); }
+.mpm-guide + .mpm-code { margin-top: 1px; }
+@media (max-width: 620px) { .mpm-guide { font-size: 10px; } }
+@media (max-height: 390px) and (orientation: landscape) {
+  .mpm-guide { margin: 0 0 4px; font-size: 9.5px; line-height: 1.38; }
+  .mpm-split { grid-template-columns: minmax(0, 1fr) 188px; }
+  .mpm-qr-canvas { width: min(100%, 150px); }
+  .mpm-scan-video { width: 134px; height: 86px; }
+  .mpm-qr-status { max-width: 184px; }
+}
+
+/* 第 192c 轮：窄横屏 Android WebView 不做上下堆叠，保持左右并排并按宽度收窄右栏。 */
+.mpm-guide b { color: #e8c887; font-weight: 600; margin-right: 2px; }
+@media (orientation: landscape) {
+  .mpm-split { grid-template-columns: minmax(0, 1fr) clamp(132px, 27vw, 218px); }
+}
+@media (orientation: landscape) and (max-width: 640px) {
+  .mpm-card { width: 100%; }
+  .mpm-qr { padding-left: 8px; gap: 3px; }
+  .mpm-qr-title { font-size: 10px; white-space: normal; text-align: center; line-height: 1.3; }
+  .mpm-qr-canvas { width: min(100%, 132px); }
+  .mpm-scan-video { width: 116px; height: 76px; }
+  .mpm-qr-status { font-size: 9.5px; line-height: 1.3; }
+  .mpm-guide { font-size: 10px; }
+  .mpm-lead { font-size: 11.5px; }
+  .mpm-primary { padding: 6px 10px; font-size: 11px; }
+  .mpm-split .mpm-code { font-size: 9.5px; }
+}
+
+/* 第 192d 轮：输入/显示框填满左栏并使用可换行；二维码/摄像头按视口高度收缩，永不超出窗口。 */
+.mpm-left { display: flex; flex-direction: column; min-height: 100%; }
+.mpm-left .mpm-code { flex: 1 1 auto; width: 100%; height: auto !important; min-height: 96px; white-space: pre-wrap !important; overflow-wrap: anywhere; word-break: break-all; overflow-x: hidden; overflow-y: auto; }
+.mpm-left .mpm-actions { flex: 0 0 auto; }
+.mpm-qr { position: sticky; top: 0; align-self: start; }
+.mpm-qr-canvas { width: min(100%, 184px, 42vh); max-width: 100%; }
+.mpm-scan-video { max-width: 100%; max-height: 30vh; }
+@media (max-height: 390px) and (orientation: landscape) {
+  .mpm-left .mpm-code { min-height: 76px; }
+  .mpm-qr-canvas { width: min(100%, 150px, 40vh); }
+}
+@media (orientation: landscape) and (max-width: 640px) {
+  .mpm-left .mpm-code { min-height: 68px; }
+  .mpm-qr-canvas { width: min(100%, 132px, 38vh); }
+  .mpm-scan-video { height: auto; aspect-ratio: 16 / 10; max-height: 26vh; }
+}
+@media (orientation: landscape) and (max-height: 300px) {
+  #mpModal.mpm { padding-top: 2px; padding-bottom: 2px; }
+  .mpm-head { padding: 2px 10px; }
+  .mpm-head h2 { font-size: 12px; }
+  .mpm-step { font-size: 9px; }
+  .mpm-body { padding: 2px 8px; line-height: 1.3; }
+  .mpm-lead { font-size: 10.5px; margin-bottom: 2px; }
+  .mpm-guide { font-size: 9px; line-height: 1.3; margin-bottom: 2px; }
+  .mpm-left .mpm-code { min-height: 36px; font-size: 9px; padding: 4px 6px; }
+  .mpm-actions { margin-top: 3px; gap: 4px; }
+  .mpm-primary { padding: 4px 8px; font-size: 10.5px; }
+  .mpm-foot { padding: 2px 10px; }
+  .mpm-close { padding: 2px 8px; font-size: 10px; }
+  .mpm-qr-title { font-size: 9px; }
+  .mpm-qr-status { font-size: 9px; line-height: 1.25; min-height: 1.2em; }
+  .mpm-qr-canvas { width: min(100%, 132px, 38vh); }
+  .mpm-scan-video { width: 112px; height: 64px; }
+  .mpm-scan-btn { font-size: 9.5px; padding: 2px 7px; }
+}
+
+/* 第 193 轮：扫码防抖悬浮提示与紧凑进度条。 */
+.mpm-scan-stage { position: relative; display: flex; justify-content: center; width: 100%; }
+.mpm-scan-tip { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); padding: 2px 7px; border-radius: 10px; background: rgba(3,8,11,.76); border: 1px solid rgba(232,200,135,.28); color: #ffe3ab; font-size: 9.5px; line-height: 1.3; white-space: nowrap; pointer-events: none; }
+.mpm-scan-tip.hidden { display: none; }
+.mpm-scan-progress { width: min(100%, 150px); display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.mpm-scan-bar { width: 100%; height: 4px; border: 1px solid rgba(196,208,198,.28); background: rgba(0,0,0,.35); overflow: hidden; }
+.mpm-scan-bar i { display: block; width: 0%; height: 100%; background: #e8c887; transition: width .18s linear; }
+.mpm-scan-count { font-size: 9.5px; line-height: 1.35; color: rgba(192,208,198,.86); text-align: center; white-space: nowrap; }
+@media (max-height: 390px) and (orientation: landscape) { .mpm-scan-progress { width: 134px; } .mpm-scan-count { font-size: 9px; } }
+@media (orientation: landscape) and (max-width: 640px) { .mpm-scan-progress { width: 118px; } .mpm-scan-count { font-size: 8.5px; } }
+@media (orientation: landscape) and (max-height: 300px) { .mpm-scan-progress { width: 112px; gap: 1px; } .mpm-scan-bar { height: 3px; } .mpm-scan-count { font-size: 8px; } .mpm-scan-tip { font-size: 8px; bottom: 2px; padding: 1px 5px; } }

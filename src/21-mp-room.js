@@ -641,9 +641,56 @@
     S.modal = Object.assign(S.modal, patch);
     renderModal();
   }
+  /* 第 192 轮：弹窗右侧二维码/摄像头扫码区。保留左侧复制粘贴完整回退，PC 与手机走同一能力。 */
+  function bindQrSender(payload) {
+    var cv = $('mpmQrCanvas'), st = $('mpmQrStatus');
+    if (!cv || !AC.MPQr) { if (st) st.textContent = '二维码组件不可用，请使用左侧复制邀请码'; return; }
+    var res = AC.MPQr.startSender(cv, payload || '', function (info) {
+      if (!st) return;
+      st.textContent = info.total > 1 ? ('第 ' + (info.index + 1) + ' / ' + info.total + ' 帧 · 自动轮播') : ('单帧可扫 · ' + info.bytes + ' 字符');
+    });
+    if (!res || !res.total) { if (st) st.textContent = '请先生成邀请码'; }
+  }
+  function bindQrScanner(inputId, onDone) {
+    var btn = $('mpmScanBtn'), video = $('mpmScanVideo'), status = $('mpmQrStatus');
+    if (!btn || !video || !AC.MPQr) return;
+    var scanning = false, busy = false, finished = false;
+    var scanTip = $('mpmScanTip'), scanBar = $('mpmScanBarFill'), scanCount = $('mpmScanCount');
+    function setStat(t) { if (status) status.textContent = t; }
+    function resetProgress(msg) { if (scanBar) scanBar.style.width = '0%'; if (scanCount) scanCount.textContent = msg || '等待第 1 张二维码…'; if (scanTip) scanTip.classList.add('hidden'); }
+    function stopCamera() { try { AC.MPQr.stopScanner(); } catch (e) {} scanning = false; if (scanTip) scanTip.classList.add('hidden'); if (btn) { btn.disabled = false; btn.textContent = '打开摄像头扫码'; } }
+    resetProgress();
+    btn.addEventListener('click', function () {
+      if (scanning) { stopCamera(); setStat('摄像头已关闭，可继续在左侧粘贴。'); return; }
+      if (busy) return;
+      busy = true; finished = false; btn.disabled = true; btn.textContent = '正在打开摄像头…';
+      setStat('正在打开摄像头…'); resetProgress();
+      var collector = AC.MPQr.createCollector(function (payload) {
+        finished = true; stopCamera(); setStat('二维码识别成功，正在继续…');
+        var inp = $(inputId); if (inp) inp.value = payload;
+        if (typeof onDone === 'function') onDone(payload);
+      }, function (info) {
+        if (info.error) { setStat(info.error); if (scanCount) scanCount.textContent = '校验失败，请继续对准镜头'; return; }
+        var pct = Math.max(0, Math.min(100, Math.round(info.got * 100 / Math.max(1, info.total))));
+        if (scanBar) scanBar.style.width = pct + '%';
+        if (scanCount) scanCount.textContent = '已扫第 ' + ((info.last || 0) + 1) + ' 张 · 已收 ' + info.got + '/' + info.total + ' · 差 ' + Math.max(0, info.total - info.got) + ' 张';
+        if (info.total === 1) setStat('已识别二维码，正在校验…'); else setStat('正在收集多帧，漏帧会自动重播');
+      });
+      AC.MPQr.startScanner(video, function (text) {
+        if (!AC.MPQr.parseFrame(text)) { setStat('这不是本游戏的连接码，请对准另一张二维码'); return; }
+        collector.push(text);
+      }, function (state) { if (state && !state.ok) setStat(state.msg || '无法打开摄像头'); }).then(function (ok) {
+        busy = false;
+        if (finished) return;
+        if (ok) { scanning = true; btn.disabled = false; btn.textContent = '关闭摄像头'; setStat('正在扫描，请保持二维码在镜头内'); if (scanTip) scanTip.classList.remove('hidden'); }
+        else { scanning = false; btn.disabled = false; btn.textContent = '重试扫码'; if (scanTip) scanTip.classList.add('hidden'); }
+      });
+    });
+  }
   function renderModal() {
     if (!els || !els.modal) return;
-    if (!S || !S.modal || !S.open) { els.modal.classList.add('hidden'); return; }
+    if (!S || !S.modal || !S.open) { els.modal.classList.add('hidden'); if (AC.MPQr) AC.MPQr.stopAll(); return; }
+    if (AC.MPQr) AC.MPQr.stopAll();
     els.modal.classList.remove('hidden');
     modalMsg('');
     var m = S.modal, b = els.modalBody;
@@ -661,11 +708,12 @@
         b.innerHTML = '<div class="mpm-wait"><span class="mpm-spin"></span><span>正在生成邀请码（收集连接候选，最多 9 秒）…</span></div>';
       } else if (m.step === 'invite-ready') {
         els.modalStep.textContent = '第 1 步 / 共 2 步';
-        b.innerHTML = '<p class="mpm-lead">把这份邀请码发给一位好友</p>' +
+        b.innerHTML = '<div class="mpm-split"><div class="mpm-left"><p class="mpm-lead">复制或扫码，任选其一</p><p class="mpm-guide"><b>复制</b> 把邀请码发给好友。<br><b>扫码</b> 好友在「加入房间」扫右侧码。</p>' +
           '<textarea class="mpm-code" id="mpmCode" readonly spellcheck="false" autocomplete="off"></textarea>' +
-          '<p class="mpm-hint">' + INVITE_HINT + '</p>' +
+          '<p class="mpm-hint">' + INVITE_HINT + ' 也可以让对方直接扫描右侧二维码。</p>' +
           '<div class="mpm-actions"><button class="btn primary mpm-primary" id="mpmCopy" type="button">复制邀请码</button>' +
-          (m.copyFailed ? '<button class="mpm-link" id="mpmNext" type="button">我已复制，下一步</button>' : '') + '</div>';
+          (m.copyFailed ? '<button class="mpm-link" id="mpmNext" type="button">我已复制，下一步</button>' : '') + '</div></div>' +
+          '<aside class="mpm-qr"><div class="mpm-qr-title">给访客扫的码</div><canvas id="mpmQrCanvas" class="mpm-qr-canvas"></canvas><div class="mpm-qr-status" id="mpmQrStatus">正在生成…</div></aside></div>';
         var codeEl = document.getElementById('mpmCode');
         if (codeEl) codeEl.value = (S.pending && S.pending.offer) || '';
         bind('mpmCopy', async function () {
@@ -676,15 +724,18 @@
           else { S.modal.copyFailed = true; renderModal(); modalMsg('复制失败，请长按上面的邀请码全选复制。', 'err'); }
         });
         bind('mpmNext', function () { if (S && S.modal) { S.modal.copyFailed = false; setModal({ step: 'invite-answer' }); } });
+        bindQrSender((S.pending && S.pending.offer) || '');
       } else if (m.step === 'invite-answer') {
         els.modalStep.textContent = '第 2 步 / 共 2 步';
-        b.innerHTML = '<p class="mpm-lead">粘贴好友回传的应答码</p>' +
+        b.innerHTML = '<div class="mpm-split"><div class="mpm-left"><p class="mpm-lead">粘贴或扫码，任选其一</p><p class="mpm-guide"><b>粘贴</b> 好友发回的应答码。<br><b>扫码</b> 扫好友屏幕上的应答码。</p>' +
           '<textarea class="mpm-code" id="mpmCodeInput" spellcheck="false" autocomplete="off" placeholder="好友发回的应答码粘贴到这里"></textarea>' +
           '<div class="mpm-actions"><button class="btn primary mpm-primary" id="mpmConnect" type="button">完成连接</button>' +
-          '<button class="mpm-link" id="mpmRegen" type="button">重新生成邀请码</button></div>';
+          '<button class="mpm-link" id="mpmRegen" type="button">重新生成邀请码</button></div></div>' +
+          '<aside class="mpm-qr mpm-qr-scan"><div class="mpm-qr-title">扫好友屏幕的应答码</div><div class="mpm-scan-stage"><video id="mpmScanVideo" class="mpm-scan-video" muted playsinline></video><div class="mpm-scan-tip hidden" id="mpmScanTip">稳住手机，别手抖</div></div><div class="mpm-qr-status" id="mpmQrStatus">点击下方按钮打开摄像头，对准访客屏幕上的应答二维码</div><div class="mpm-scan-progress"><div class="mpm-scan-bar"><i id="mpmScanBarFill"></i></div><div class="mpm-scan-count" id="mpmScanCount">等待第 1 张二维码…</div></div><button class="btn mpm-scan-btn" id="mpmScanBtn" type="button">打开摄像头扫码</button></aside></div>';
         bindAdminInput();
         bind('mpmConnect', function () { onInviteConnect(); });
         bind('mpmRegen', function () { if (S) { cancelPending(); openInviteModal(); } });
+        bindQrScanner('mpmCodeInput', function () { onInviteConnect(); });
       } else if (m.step === 'invite-waiting') {
         els.modalStep.textContent = '等待连接';
         b.innerHTML = '<div class="mpm-wait"><span class="mpm-spin"></span><span>正在连接好友…请让好友把应答码发给你后等待连接建立。</span></div>';
@@ -698,21 +749,24 @@
       els.modalTitle.textContent = '加入房间';
       if (m.step === 'join-input') {
         els.modalStep.textContent = '第 1 步 / 共 2 步';
-        b.innerHTML = '<p class="mpm-lead">粘贴房主发来的邀请码</p>' +
+        b.innerHTML = '<div class="mpm-split"><div class="mpm-left"><p class="mpm-lead">粘贴或扫码，任选其一</p><p class="mpm-guide"><b>粘贴</b> 房主发来的邀请码。<br><b>扫码</b> 扫房主屏幕上的邀请码。</p>' +
           '<textarea class="mpm-code" id="mpmCodeInput" spellcheck="false" autocomplete="off" placeholder="房主发来的邀请码粘贴到这里"></textarea>' +
-          '<div class="mpm-actions"><button class="btn primary mpm-primary" id="mpmGen" type="button">生成应答码</button></div>';
+          '<div class="mpm-actions"><button class="btn primary mpm-primary" id="mpmGen" type="button">生成应答码</button></div></div>' +
+          '<aside class="mpm-qr mpm-qr-scan"><div class="mpm-qr-title">扫房主屏幕的邀请码</div><div class="mpm-scan-stage"><video id="mpmScanVideo" class="mpm-scan-video" muted playsinline></video><div class="mpm-scan-tip hidden" id="mpmScanTip">稳住手机，别手抖</div></div><div class="mpm-qr-status" id="mpmQrStatus">点击下方按钮打开摄像头，对准房主屏幕上的邀请二维码</div><div class="mpm-scan-progress"><div class="mpm-scan-bar"><i id="mpmScanBarFill"></i></div><div class="mpm-scan-count" id="mpmScanCount">等待第 1 张二维码…</div></div><button class="btn mpm-scan-btn" id="mpmScanBtn" type="button">打开摄像头扫码</button></aside></div>';
         bindAdminInput();
         bind('mpmGen', function () { onGuestGenerate(); });
+        bindQrScanner('mpmCodeInput', function () { onGuestGenerate(); });
       } else if (m.step === 'join-gathering') {
         els.modalStep.textContent = '正在准备';
         b.innerHTML = '<div class="mpm-wait"><span class="mpm-spin"></span><span>正在生成应答码（收集连接候选，最多 9 秒）…</span></div>';
       } else if (m.step === 'join-answer') {
         els.modalStep.textContent = '第 2 步 / 共 2 步';
-        b.innerHTML = '<p class="mpm-lead">点下面按钮复制应答码，然后发给房主</p>' +
+        b.innerHTML = '<div class="mpm-split"><div class="mpm-left"><p class="mpm-lead">复制或让房主扫码，任选其一</p><p class="mpm-guide"><b>复制</b> 把应答码发给房主。<br><b>扫码</b> 让房主扫右侧二维码。</p>' +
           '<textarea class="mpm-code" id="mpmCode" readonly spellcheck="false" autocomplete="off"></textarea>' +
           '<div class="mpm-actions"><button class="btn primary mpm-primary" id="mpmCopy" type="button">复制应答码</button>' +
           (m.copyFailed ? '<button class="mpm-link" id="mpmNext" type="button">我已复制，下一步</button>' : '') + '</div>' +
-          '<p class="mpm-hint">房主粘贴你的应答码并点「完成连接」后，这里会自动进入房间。</p>';
+          '<p class="mpm-hint">房主粘贴或扫码输入你的应答码并点「完成连接」后，这里会自动进入房间。</p></div>' +
+          '<aside class="mpm-qr"><div class="mpm-qr-title">给房主扫的码</div><canvas id="mpmQrCanvas" class="mpm-qr-canvas"></canvas><div class="mpm-qr-status" id="mpmQrStatus">正在生成…</div></aside></div>';
         var ac = document.getElementById('mpmCode'); if (ac) ac.value = (S.pending && S.pending.answer) || '';
         bind('mpmCopy', async function () {
           if (!S || !S.pending) return;
@@ -722,6 +776,7 @@
           else { S.modal.copyFailed = true; renderModal(); modalMsg('复制失败，请长按上面的应答码全选复制。', 'err'); }
         });
         bind('mpmNext', function () { if (S && S.modal) { S.modal.copyFailed = false; setModal({ step: 'join-waiting' }); } });
+        bindQrSender((S.pending && S.pending.answer) || '');
       } else if (m.step === 'join-waiting') {
         els.modalStep.textContent = '等待房主';
         b.innerHTML = '<div class="mpm-wait"><span class="mpm-spin"></span><span>已复制应答码。把它发给房主，等待房主点「完成连接」…（发码环节不限时，房主未点之前不会超时）</span></div>' +
@@ -738,6 +793,7 @@
 
   function closeModal() {
     if (!S || !S.modal) return;
+    if (AC.MPQr) AC.MPQr.stopAll();
     var wasGuest = S.role === 'guest' && !S.joined;
     S.modal = null;
     if (S.pending) cancelPending();

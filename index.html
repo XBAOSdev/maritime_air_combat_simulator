@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>XBAOS海上空战模拟</title>
-<link rel="stylesheet" href="styles.css?v=3.8.91">
+<link rel="stylesheet" href="styles.css?v=3.8.95">
 <!-- B站 Toy JS SDK：只在 B站 /toy/<slug>/ 页面里由平台真正可用。
      【第 52 轮】改成**按环境条件注入**：
        本地（file:// / localhost / 127.0.0.1 / ?local=1 / localStorage.ac3d_local=1）
@@ -90,7 +90,7 @@
 
         <!-- 版本号与日期：语义化版本 vMAJOR.MINOR.PATCH_YYYY-MM-DD，钉在面板左上角。
              改版必须同步这里（规则见项目 MEMORY.md「版本号」一节）。 -->
-        <span class="lb-ver lb-ver-corner" id="lbVer">v3.8.91_2026-12-19</span>
+        <span class="lb-ver lb-ver-corner" id="lbVer">v3.8.95_2026-12-19</span>
 
         <!-- ---------------- 顶部正中：品牌 / 主标题 / 副标题 ---------------- -->
         <header class="lb-head">
@@ -861,6 +861,8 @@
 </div>
 
 <script src="lib/three.min.js"></script>
+<script src="lib/qrcode-generator.js"></script>
+<script src="lib/jsQR.js"></script>
 <script src="src/01-config.js?v=3.8.89"></script>
 <script src="src/02-utils.js"></script>
 <script src="src/03-textures.js"></script>
@@ -884,8 +886,9 @@
 <script src="src/18-sea.js"></script>
 <script src="src/19-display.js"></script>
     <script src="src/20-lantest.js"></script>
-    <script src="src/21-mp-room.js?v=3.8.72"></script>
-    <script src="src/24-mp-battle.js?v=3.8.86"></script>
+    <script src="src/21-mp-room.js?v=3.8.95"></script>
+<script src="src/22-mp-qr.js?v=3.8.95"></script>
+    <script src="src/24-mp-battle.js?v=3.8.92"></script>
     <script src="src/25-mp-tags.js?v=3.8.39"></script>
 <script src="src/26-mp-feed.js?v=3.8.86"></script>
 
