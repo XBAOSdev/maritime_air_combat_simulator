@@ -3208,3 +3208,73 @@ body:has(#rotateOverlay:not(.hidden)) #touchLayer { display: none !important; }
 @media (max-height: 390px) and (orientation: landscape) { .mpm-scan-progress { width: 134px; } .mpm-scan-count { font-size: 9px; } }
 @media (orientation: landscape) and (max-width: 640px) { .mpm-scan-progress { width: 118px; } .mpm-scan-count { font-size: 8.5px; } }
 @media (orientation: landscape) and (max-height: 300px) { .mpm-scan-progress { width: 112px; gap: 1px; } .mpm-scan-bar { height: 3px; } .mpm-scan-count { font-size: 8px; } .mpm-scan-tip { font-size: 8px; bottom: 2px; padding: 1px 5px; } }
+
+/* 第 194 轮：二维码流程确认与按帧编号点亮的扫描进度。 */
+.mpm-secondary { padding: 8px 14px; min-width: 0; font-size: 12px; letter-spacing: .03em; color: #dfe9e1; background: rgba(196,208,198,.04); }
+.mpm-scan-dots { display: flex; align-items: center; gap: 2px; width: 100%; height: 5px; }
+.mpm-scan-dot { flex: 1 1 0; min-width: 2px; height: 100%; background: rgba(196,208,198,.18); border-radius: 1px; transition: background .15s, box-shadow .15s; }
+.mpm-scan-dot.on { background: #e8c887; box-shadow: 0 0 4px rgba(232,200,135,.45); }
+@media (max-height: 390px) and (orientation: landscape) { .mpm-secondary { padding: 6px 10px; font-size: 11px; } .mpm-scan-dots { height: 4px; } }
+@media (orientation: landscape) and (max-width: 640px) { .mpm-secondary { padding: 5px 8px; font-size: 10.5px; } }
+@media (orientation: landscape) and (max-height: 300px) { .mpm-secondary { padding: 4px 7px; font-size: 10px; } .mpm-scan-dots { height: 3px; gap: 1px; } }
+
+/* 第 195 轮：利用右栏周围留白放大二维码；保持视口高度约束，不能把码顶出窗口。 */
+@media (orientation: landscape) {
+  .mpm-split { grid-template-columns: minmax(0, 1fr) clamp(150px, 30vw, 235px); }
+  .mpm-qr { padding-left: 10px; }
+  .mpm-qr-canvas { width: min(100%, 218px, 54vh); }
+}
+@media (orientation: landscape) and (max-width: 640px) {
+  .mpm-qr { padding-left: 8px; }
+  .mpm-qr-canvas { width: min(100%, 170px, 54vh); }
+}
+@media (orientation: landscape) and (max-height: 300px) {
+  .mpm-qr-canvas { width: min(100%, 160px, 52vh); }
+}
+
+/* 第 197 轮：联机大厅隐私政策入口、弹窗和移动端滚动阅读。 */
+.mph-privacy { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; margin-top: clamp(14px, 2.8vh, 24px); color: rgba(204,216,204,.68); font-size: clamp(11px, 1.25vw, 13px); line-height: 1.5; letter-spacing: .02em; }
+.mph-privacy-link { padding: 2px 1px; border: 0; border-bottom: 1px solid rgba(230,198,140,.55); background: transparent; color: #e6c68c; font: inherit; cursor: pointer; }
+.mph-privacy-link:hover, .mph-privacy-link:focus-visible { color: #ffe3ab; border-bottom-color: #ffe3ab; outline: none; }
+.mp-privacy { position: fixed; inset: 0; z-index: 650; display: flex; align-items: center; justify-content: center; padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); background: rgba(3,8,11,.84); pointer-events: auto; }
+.mp-privacy.hidden { display: none !important; }
+.mp-privacy-card { display: flex; flex-direction: column; width: min(860px, 100%); max-height: 100%; max-height: min(94vh, calc(100dvh - 12px)); min-height: 0; border: 1px solid rgba(190,170,125,.52); background: #0b1517; color: #dde7df; box-shadow: 0 24px 70px rgba(0,0,0,.62); }
+.mp-privacy-head { flex: 0 0 auto; padding: 14px 22px 11px; border-bottom: 1px solid rgba(190,170,125,.24); }
+.mp-privacy-head h2 { margin: 0; color: #f0d69e; font-family: Georgia, "Songti SC", serif; font-size: clamp(18px, 2.4vw, 24px); font-weight: 500; letter-spacing: .08em; }
+.mp-privacy-meta { margin-top: 5px; color: rgba(190,204,196,.62); font-size: 11px; letter-spacing: .05em; }
+.mp-privacy-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; padding: 13px 22px 8px; font-size: clamp(12px, 1.45vw, 14px); line-height: 1.82; }
+.mp-privacy-body * { box-sizing: border-box; }
+.mp-privacy-lead { color: #ecd9ae; }
+.mp-privacy-body h3 { margin: 17px 0 6px; color: #ecd6a2; font-size: 1.06em; font-weight: 600; letter-spacing: .04em; }
+.mp-privacy-body h3:first-of-type { margin-top: 12px; }
+.mp-privacy-body p { margin: 0 0 8px; }
+.mp-privacy-body ul { margin: 0 0 9px; padding-left: 1.35em; }
+.mp-privacy-body li { margin: 0 0 4px; }
+.mp-privacy-body strong { color: #f5e7c7; font-weight: 600; }
+.mp-privacy-foot { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 22px 11px; border-top: 1px solid rgba(190,170,125,.24); }
+.mp-privacy-foot span { color: rgba(190,204,196,.62); font-size: 11px; line-height: 1.45; }
+.mp-privacy-close { flex: 0 0 auto; padding: 7px 20px; min-width: 0; font-size: 12px; }
+body:has(#mpPrivacy:not(.hidden)) #touchLayer { display: none !important; }
+@media (max-width: 620px) {
+  .mph-privacy { font-size: 11px; margin-top: 12px; }
+  .mp-privacy { padding: 4px 6px; }
+  .mp-privacy-head { padding: 10px 14px 8px; }
+  .mp-privacy-head h2 { font-size: 17px; }
+  .mp-privacy-body { padding: 10px 14px 5px; font-size: 12px; line-height: 1.72; }
+  .mp-privacy-foot { padding: 7px 14px 8px; }
+  .mp-privacy-foot span { font-size: 10px; }
+}
+@media (orientation: landscape) and (max-height: 390px) {
+  .mph-privacy { margin-top: 10px; font-size: 10.5px; gap: 3px 8px; }
+  .mp-privacy { padding: 3px 8px; }
+  .mp-privacy-card { max-height: calc(100dvh - 6px); }
+  .mp-privacy-head { padding: 7px 14px 6px; }
+  .mp-privacy-head h2 { font-size: 16px; }
+  .mp-privacy-meta { margin-top: 2px; font-size: 9.5px; }
+  .mp-privacy-body { padding: 8px 14px 3px; font-size: 11px; line-height: 1.62; }
+  .mp-privacy-body h3 { margin: 11px 0 4px; font-size: 11.5px; }
+  .mp-privacy-body p { margin-bottom: 5px; }
+  .mp-privacy-foot { padding: 5px 14px 6px; }
+  .mp-privacy-foot span { font-size: 9.5px; }
+  .mp-privacy-close { padding: 5px 14px; font-size: 11px; }
+}

@@ -48,11 +48,13 @@
         var f = parseFrame(text); if (!f) return false;
         var c = sessions[f.id];
         if (!c || c.n !== f.n || c.crc !== f.crc) { c = { n: f.n, crc: f.crc, parts: new Array(f.n), got: 0 }; sessions[f.id] = c; }
-        if (c.parts[f.i] === undefined) { c.parts[f.i] = f.data; c.got++; }
-        if (onProgress) onProgress({ id: f.id, got: c.got, total: c.n, last: f.i, done: c.got === c.n, error: '' });
+        var fresh = c.parts[f.i] === undefined;
+        if (fresh) { c.parts[f.i] = f.data; c.got++; }
+        var seen = c.parts.map(function (v) { return v !== undefined; });
+        if (onProgress) onProgress({ id: f.id, got: c.got, total: c.n, last: f.i, fresh: fresh, seen: seen, done: c.got === c.n, error: '' });
         if (c.got === c.n) {
           var payload = c.parts.join('');
-          if (crc32(payload) !== f.crc) { delete sessions[f.id]; if (onProgress) onProgress({ id: f.id, got: 0, total: f.n, last: f.i, done: false, error: '二维码校验失败，请继续对准' }); return false; }
+          if (crc32(payload) !== f.crc) { delete sessions[f.id]; if (onProgress) onProgress({ id: f.id, got: 0, total: f.n, last: f.i, fresh: false, seen: [], done: false, error: '整包校验失败，请重新扫齐' }); return false; }
           delete sessions[f.id]; if (onDone) onDone(payload); return true;
         }
         return false;

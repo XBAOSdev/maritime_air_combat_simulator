@@ -33,11 +33,9 @@
   var GAME_N = 75;              // 2.5 s
   /* 第 132 轮：公共 STUN 候选（手机不解析 .local 的替代路径）。
      只做地址反射，不中转数据；不收任何费用、不需要自己买服务器。
-     B站自家 STUN 优先，另加两个国内公共 STUN 作备用。 */
+     只使用 B 站 STUN 服务。 */
   var STUN_URLS = [
-    'stun:stun.chat.bilibili.com:3478',
-    'stun:stun.qq.com:3478',
-    'stun:stun.miwifi.com:3478'
+    'stun:stun.chat.bilibili.com:3478'
   ];
   /* STUN 需要等公网映射候选回来，手机网络慢一些；最多等 9 秒，通常 1~3 秒就 complete。 */
   var GATHER_MS = 9000;

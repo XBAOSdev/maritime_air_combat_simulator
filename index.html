@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>XBAOS海上空战模拟</title>
-<link rel="stylesheet" href="styles.css?v=3.8.95">
+<link rel="stylesheet" href="styles.css?v=3.9.03">
 <!-- B站 Toy JS SDK：只在 B站 /toy/<slug>/ 页面里由平台真正可用。
      【第 52 轮】改成**按环境条件注入**：
        本地（file:// / localhost / 127.0.0.1 / ?local=1 / localStorage.ac3d_local=1）
@@ -90,7 +90,7 @@
 
         <!-- 版本号与日期：语义化版本 vMAJOR.MINOR.PATCH_YYYY-MM-DD，钉在面板左上角。
              改版必须同步这里（规则见项目 MEMORY.md「版本号」一节）。 -->
-        <span class="lb-ver lb-ver-corner" id="lbVer">v3.8.95_2026-12-19</span>
+        <span class="lb-ver lb-ver-corner" id="lbVer">v3.9.03_2026-12-19</span>
 
         <!-- ---------------- 顶部正中：品牌 / 主标题 / 副标题 ---------------- -->
         <header class="lb-head">
@@ -197,12 +197,13 @@
              旧工程测试页 #mpMulti 隐藏，在配对码输入框输入 admin 可调出。 -->
         <div class="mpage-pane mp-home hidden" id="mpHome">
           <div class="mph-wrap">
-            <p class="mph-notice" id="mphNotice">当前联机仅支持局域网内进行</p>
+            <p class="mph-notice" id="mphNotice">点对点直连，可跨网络连接；能否连通取决于双方网络环境</p>
             <p class="mph-test-warning" id="mphTestWarning">当前联机仅为测试。可能存在各种不稳定因素。请谨慎使用。</p>
             <div class="mph-actions">
               <button class="btn primary mph-btn" id="mpCreateRoom" type="button">创建房间</button>
               <button class="btn mph-btn" id="mpJoinRoom" type="button">加入房间</button>
             </div>
+            <p class="mph-privacy"><button type="button" class="mph-privacy-link" id="mpPrivacyOpen">隐私政策</button><span>开始联机视为同意当前隐私政策</span></p>
           </div>
         </div>
 
@@ -255,7 +256,7 @@
                     <button class="lt-side-btn" id="ltApplyBtn" type="button" disabled>连接</button>
                   </div>
                 </div>
-                <p class="lt-note">配对码只在你和对方之间通过聊天 / 隔空投送传递，不经过我们的服务器。已内置公共 STUN（B站 / QQ / 小米），只用来获取一个公网映射地址，让手机不再依赖解析 .local 内网名字；游戏数据仍然点对点直连，不走服务器。两台设备需在同一个 Wi-Fi、路由器未开 AP 隔离并支持 NAT 回环（部分校园网 / 访客网络会拦）；iOS 还需要在系统设置里允许 B站 访问「本地网络」。<br>如果仍卡在等待或超时：先点「重置」→「兼容模式：授权麦克风」→ 再重新点创建 / 加入连接（部分手机 WebView 授权后会额外给出真实内网 IP 候选，这是备用方案）。测试期间只保留权限，不录音、不上传。</p>
+                <p class="lt-note">配对码只在你和对方之间通过聊天 / 隔空投送传递，不经过我们的服务器。已内置 B 站 STUN 服务，只用来获取一个公网映射地址，让手机不再依赖解析 .local 内网名字；游戏数据仍然点对点直连，不走服务器。两台设备需在同一个 Wi-Fi、路由器未开 AP 隔离并支持 NAT 回环（部分校园网 / 访客网络会拦）；iOS 还需要在系统设置里允许 B站 访问「本地网络」。<br>如果仍卡在等待或超时：先点「重置」→「兼容模式：授权麦克风」→ 再重新点创建 / 加入连接（部分手机 WebView 授权后会额外给出真实内网 IP 候选，这是备用方案）。测试期间只保留权限，不录音、不上传。</p>
               </section>
 
               <section class="lt-output">
@@ -357,6 +358,48 @@
         </footer>
       </div>
     </div>
+    <div id="mpPrivacy" class="mp-privacy hidden" role="dialog" aria-modal="true" aria-labelledby="mpPrivacyTitle" aria-hidden="true">
+      <div class="mp-privacy-card" role="document">
+        <header class="mp-privacy-head">
+          <h2 id="mpPrivacyTitle">联机隐私政策与风险告知</h2>
+          <div class="mp-privacy-meta">生效日期：2026 年 12 月 19 日　版本：v3.9.03　发布者：XBAOS　B 站 UID：1479024923　官网：www.xbaos.com.cn</div>
+        </header>
+        <div class="mp-privacy-body" id="mpPrivacyBody" tabindex="0">
+          <p class="mp-privacy-lead">本告知适用于本游戏联机大厅及通过邀请码、二维码建立的联机功能（以下称“本功能”）。本功能由 B 站 UP 主 XBAOS（B 站 UID：1479024923，个人官网：www.xbaos.com.cn，以下称“我们”）提供。请在开始联机前完整阅读本告知，特别是加粗列出的第三方服务与风险内容。</p>
+          <h3>一、我们处理哪些信息及用途</h3>
+          <p>为实现点对点联机，我们需要在设备本地生成并交换以下连接信息：<strong>IP 地址、端口、网络候选地址、NAT 映射信息、ICE 用户名与临时凭证、DTLS 握手指纹，以及邀请码和应答码原文</strong>。这些信息用于建立、验证和断开联机连接，其中可能包含你的局域网地址和公网 IP 地址。</p>
+          <p>联机过程中，你的<strong>平台昵称或游戏昵称、玩家编号、阵营、比分、战绩、时长、机位与对局状态</strong>等游戏信息会被房主及同一房间的其他玩家看到，并由房主设备用于对局同步和结算。本功能不要求你提供真实姓名、手机号、邮箱、通讯录、精确位置、支付信息或 B 站账号密码。</p>
+          <p>复制按钮仅在你点击时把邀请码或应答码写入本机系统剪贴板，本功能不会主动读取剪贴板内容。只有在你主动点击“打开摄像头扫码”时，本功能才会请求摄像头权限；画面仅在本机用于识别二维码，本游戏代码不上传、不保存摄像头画面。</p>
+          <p><strong>本功能未设置自己的联机配对服务器、账号数据库或 TURN 中转服务器，不主动向我们的服务器上传或保存联机记录；本功能未接入第三方广告、统计分析或数据交易服务。</strong></p>
+          <h3>二、我们使用的第三方服务及数据接收方</h3>
+          <p>为了发现设备在 NAT 后的可连接地址，本功能目前<strong>仅配置下列 B 站第三方 STUN 服务器</strong>，不会向其他第三方 STUN 服务发起联机地址发现请求。它们不是我们的服务器，我们无法控制其日志、保存期限或跨境处理行为：</p>
+          <ul>
+            <li><strong>B 站 STUN 服务</strong>（stun:stun.chat.bilibili.com:3478）：用于获取公网映射地址与端口，可能获取你的 IP 地址、端口、请求时间及网络连接信息。</li>
+          </ul>
+          <p>该 B 站 STUN 服务器可能记录你的 IP、端口、请求时间、网络类型等信息，并依据其自身的隐私政策处理。本功能<strong>不配置 TURN 中转，也不配置其他公司的 STUN 备用服务</strong>，因此若该 B 站 STUN 服务不可用、拒绝请求或被网络拦截，本功能仍会尝试使用设备主机候选地址进行同一局域网直连，但跨网络连接可能失败。我们不对该第三方 STUN 服务的持续可用性或安全性作保证；如未来调整服务配置，我们会更新本政策。除 STUN 外，本功能使用 B 站 Toy 平台、系统 WebView、操作系统及设备厂商提供的运行环境；这些第三方可能依据其政策处理设备信息、运行日志、崩溃信息、网络请求或摄像头权限相关信息，我们无法控制。</p>
+          <p><strong>对端玩家设备是直接的数据接收方。</strong>成功建立连接后，对方可以获知你的公网 IP、端口及握手信息，并接收你发送的昵称、阵营、机位、战绩和对局数据；对方还可能通过截图、录屏或自行修改客户端保存这些内容。我们无法控制任何玩家的设备或后续行为。</p>
+          <p>本功能未配置 TURN 中转，因此游戏数据不经过我们的中转服务器，但会经过你的网络运营商和对端设备；我们不会出售你的个人信息，也不会主动向其他第三方共享，但上述第三方、网络运营商、平台及依法有权机关可能依其规则或法律要求处理相关数据。</p>
+          <h3>三、联机风险告知</h3>
+          <p><strong>1. 网络地址暴露与被关联风险。</strong>联机会向对方和 STUN 服务器暴露公网 IP、端口和连接时间，可能暴露网络服务商、大致网络位置及设备网络信息；若邀请码、二维码、录屏或聊天记录被公开，这些信息可能被长期保存、关联或用于网络扫描、骚扰、DDoS 等。</p>
+          <p><strong>2. 邀请码与应答码泄露风险。</strong>有效期内，邀请码和应答码相当于临时入场凭证。被他人获取后，可能被用于抢先尝试建立连接、冒充好友或实施中间人替换；本功能没有账号认证、实名验证或可信身份服务，房主应只接受已确认好友发回的应答码。</p>
+          <p><strong>3. 点对点直连与恶意对端风险。</strong>对方设备会直接连接你的设备。虽然游戏由房主进行权威判定并对部分输入进行校验，但不能排除恶意客户端发送异常、高频或伪造数据导致卡顿、崩溃、异常结算或作弊的风险；本功能没有服务器侧的举报、封禁、黑名单或流量清洗机制。</p>
+          <p><strong>4. 加密的边界。</strong>WebRTC DataChannel 使用 DTLS 保护传输内容，但加密不等于匿名或绝对安全：其不能防止你主动公开邀请码，也不能防止对端录屏、截图、修改客户端、设备被入侵，或浏览器、WebView、操作系统自身的安全漏洞；流量大小、连接时间和 IP 等元数据仍可能被网络运营方、平台或对端观察。</p>
+          <p><strong>5. 连接可用性风险。</strong>跨网络直连受 NAT、CGNAT、防火墙、平台 WebView 和摄像头权限影响，不保证在所有网络下都能建立或维持；连接失败不构成我们对特定可用性的承诺。</p>
+          <p><strong>6. 未成年人风险。</strong>未成年人应在监护人同意和指导下使用本功能，并避免向陌生人分享邀请码、应答码或个人信息。</p>
+          <h3>四、存储、保留与删除</h3>
+          <p>本功能在页面内存中临时处理联机信息。联机结束、取消邀请、重新生成、离开房间或关闭页面后，本功能会关闭对应的点对点连接并使旧邀请码、应答码失效；我们不在自己的服务器保存这些内容。系统剪贴板中的码由你自行管理，直至被覆盖；对端、STUN 服务商、平台、网络运营商可能依据其自身规则保存日志，保存期限和删除方式由相应主体决定。</p>
+          <h3>五、你的选择与权利</h3>
+          <p>你可以不开启摄像头、不复制邀请码、不创建或加入房间，也可以随时关闭弹窗、离开房间或关闭页面来停止本功能；可在系统或浏览器设置中撤回摄像头权限、清空剪贴板或清除浏览器数据。由于我们没有集中保存你的联机个人信息，无法通过服务器为你查询或删除记录；如需向第三方行使查阅、删除等权利，请依据其隐私政策联系相应主体。对本告知有疑问，可通过 B 站 UP 主 XBAOS 的主页（B 站 UID：1479024923）或个人官网 www.xbaos.com.cn 反馈。</p>
+          <h3>六、同意、更新与法律适用</h3>
+          <p><strong>点击“创建房间”“加入房间”或“开始联机”等主动发起联机的操作，视为你已阅读、理解并同意当前隐私政策。</strong>如不同意，请不要使用联机功能，这不会影响你使用单人模式。我们可能因功能或法律要求更新本告知；更新版本在联机大厅公布后生效，重大变化会以弹窗提示，继续使用前请再次阅读。本告知不排除依据适用法律不得排除或限制的责任；如本告知与强制适用法律存在冲突，以法律规定为准。</p>
+        </div>
+        <footer class="mp-privacy-foot">
+          <span>请只与信任的好友联机，勿公开正在生效的码</span>
+          <button class="btn primary mp-privacy-close" id="mpPrivacyClose" type="button">我已阅读并关闭</button>
+        </footer>
+      </div>
+    </div>
+
     <div id="mpToast" class="mptoast" role="status" aria-live="polite"></div>
 
     <section id="pause" class="panel hidden">
@@ -885,9 +928,9 @@
 <script src="src/17-devtools.js"></script>
 <script src="src/18-sea.js"></script>
 <script src="src/19-display.js"></script>
-    <script src="src/20-lantest.js"></script>
-    <script src="src/21-mp-room.js?v=3.8.95"></script>
-<script src="src/22-mp-qr.js?v=3.8.95"></script>
+    <script src="src/20-lantest.js?v=3.9.03"></script>
+    <script src="src/21-mp-room.js?v=3.9.03"></script>
+<script src="src/22-mp-qr.js?v=3.9.03"></script>
     <script src="src/24-mp-battle.js?v=3.8.92"></script>
     <script src="src/25-mp-tags.js?v=3.8.39"></script>
 <script src="src/26-mp-feed.js?v=3.8.86"></script>
@@ -1195,5 +1238,36 @@
 })();
 </script>
 
+
+<script>
+(function () {
+  'use strict';
+  var layer = document.getElementById('mpPrivacy');
+  var openBtn = document.getElementById('mpPrivacyOpen');
+  var closeBtn = document.getElementById('mpPrivacyClose');
+  if (!layer || !openBtn) return;
+  function openPrivacy() {
+    layer.classList.remove('hidden');
+    layer.setAttribute('aria-hidden', 'false');
+    try { closeBtn.focus({ preventScroll: true }); } catch (e) { try { closeBtn.focus(); } catch (e2) {} }
+  }
+  function closePrivacy() {
+    layer.classList.add('hidden');
+    layer.setAttribute('aria-hidden', 'true');
+    try { openBtn.focus({ preventScroll: true }); } catch (e) { try { openBtn.focus(); } catch (e2) {} }
+  }
+  openBtn.addEventListener('click', function (e) { if (e && e.preventDefault) e.preventDefault(); openPrivacy(); });
+  closeBtn.addEventListener('click', closePrivacy);
+  layer.addEventListener('click', function (e) { if (e.target === layer) closePrivacy(); });
+  window.addEventListener('keydown', function (e) {
+    if (layer.classList.contains('hidden')) return;
+    if (e.key === 'Escape' || e.code === 'Escape') {
+      e.preventDefault();
+      if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+      closePrivacy();
+    }
+  }, true);
+})();
+</script>
 </body>
 </html>
