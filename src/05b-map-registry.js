@@ -17,7 +17,7 @@
     },
     coast_hd: {
       id: 'coast_hd', name: '海岸线', theater: 'coast_hd', order: 15, enabled: true,
-      thumbnail: 'assets/img/mp-coast-hd.jpg',
+      thumbnail: 'assets/img/mp-coast-hd-v2.jpg',
       world: { softBoundary: 8200, aiArenaRadius: 5200 },
       spawns: {
         A: { x: -2300, y: 1300, z: -6000 },
@@ -27,7 +27,7 @@
       supplyZones: [{ x: -2300, z: -6000 }, { x: 2200, z: 5000 }],
       deployMap: {
         zMin: -11000, zMax: 11000, xMin: -7500, xMax: 7500,
-        loadingImage: 'assets/img/mp-coast-hd-loading.jpg',
+        loadingImage: 'assets/img/mp-coast-hd-loading-v2.jpg',
         topImage: '', layout: 'coast'
       },
       ciws: [
@@ -38,11 +38,11 @@
       ],
       assets: {
         bundle: {
-          manifest: 'assets/models/coast_hd/manifest.js',
-          model: 'assets/models/coast_hd/coast_world_lod.packed.js',
-          heightmap: 'assets/models/coast_hd/heightmap_16bit.js'
+          manifest: 'assets/models/coast_hd/manifest_v2.js',
+          model: 'assets/models/coast_hd/coast_world_lod_v2.packed.js',
+          heightmap: 'assets/models/coast_hd/heightmap_16bit_v2.js'
         },
-        manifest: 'assets/models/coast_hd/manifest.json',
+        manifest: 'assets/models/coast_hd/manifest_v2.json',
         loaderScript: 'lib/GLTFLoader.js'
       }
     },

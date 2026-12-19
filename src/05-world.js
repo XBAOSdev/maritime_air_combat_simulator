@@ -2277,6 +2277,34 @@
       this._islandGroup = group; this._coastGroup = group; this._coastHdGroup = group; this.islands = [];
       var sample = cache.sampleHeight;
       this.groundHeightAt = function (x, z) { return sample ? sample(x, z) : 0; };
+      this._addCoastHdFleet(group);
+    },
+
+    /* 第 203 轮：新海岸线沿用旧海岸线的 B 方航母舰群，直接复用原版 AC.Ship 舰船模型，仅作静态场景展示，不参与战斗判定。 */
+    _addCoastHdFleet(group) {
+      var fleetGroup = new THREE.Group(); fleetGroup.name = 'CoastHdFleet';
+      var buildFallbackShips = function () {
+        var shipMatA = new THREE.MeshLambertMaterial({ color: 0x495a66 }), shipMatB = new THREE.MeshLambertMaterial({ color: 0x7d8588 });
+        var ship = function (sx, sz, len, wid, carrier) {
+          var hull = new THREE.Mesh(new THREE.BoxGeometry(wid, 18, len), shipMatA); hull.position.set(sx, 7, sz); fleetGroup.add(hull);
+          var deck = new THREE.Mesh(new THREE.BoxGeometry(wid * 1.12, 3, len * 1.02), shipMatB); deck.position.set(sx, 17, sz); fleetGroup.add(deck);
+          if (carrier) { var isl = new THREE.Mesh(new THREE.BoxGeometry(22, 22, 60), shipMatA); isl.position.set(sx + wid * 0.3, 28, sz - len * 0.12); fleetGroup.add(isl); }
+          else { var br = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.5, 18, len * 0.25), shipMatA); br.position.set(sx, 25, sz + len * 0.05); fleetGroup.add(br); }
+        };
+        ship(2200, 5000, 480, 78, true); ship(1050, 5250, 250, 40, false); ship(3350, 5200, 260, 42, false); ship(1500, 4480, 240, 38, false); ship(2950, 4550, 250, 40, false); ship(2250, 5750, 220, 36, false);
+      };
+      if (AC.Ship && AC.CFG && AC.CFG.sea && AC.CFG.sea.shipTypes) {
+        try {
+          var fleet = [['cv', 2200, 5000, 1], ['cg', 1020, 5280, 1], ['ddg', 3430, 5220, 0], ['ddg', 1420, 4460, 0], ['ff', 2980, 4540, 0], ['ff', 2250, 5760, 0]];
+          for (var fi = 0; fi < fleet.length; fi++) {
+            var it = fleet[fi], T = AC.CFG.sea.shipTypes[it[0]]; if (!T) continue;
+            var oldCiws = T.ciws; T.ciws = it[3];
+            var sh = null; try { sh = new AC.Ship(it[0], { x: it[1], z: it[2] }, 'ally', 0); } finally { T.ciws = oldCiws; }
+            if (sh && sh.group) { sh.heading = 0; sh.group.rotation.y = 0; sh.group.position.set(it[1], 0, it[2]); fleetGroup.add(sh.group); }
+          }
+        } catch (eShip) { if (!fleetGroup.children.length) buildFallbackShips(); }
+      } else { buildFallbackShips(); }
+      group.add(fleetGroup); this._coastFleetGroup = fleetGroup;
     },
 
     _buildIslands(scene) {
