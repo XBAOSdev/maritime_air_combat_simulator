@@ -19,12 +19,12 @@
   function sec() { return AC.MP && AC.MP.state ? AC.MP.state() : null; }
   function playerState() {
     var P = AC.Player; if (!P) return null;
-    return [r2(P.pos.x), r2(P.pos.y), r2(P.pos.z), r3(P.quat.x), r3(P.quat.y), r3(P.quat.z), r3(P.quat.w), r1(P.speed), Math.round(P.health), P.alive ? 1 : 0];
+    return [r2(P.pos.x), r2(P.pos.y), r2(P.pos.z), r3(P.quat.x), r3(P.quat.y), r3(P.quat.z), r3(P.quat.w), r1(P.speed), Math.round(P.health), P.alive ? 1 : 0, r1(P.vx || 0), r1(P.vy || 0), r1(P.vz || 0)];
   }
   function r1(v) { return Math.round(v * 10) / 10; }
   function r2(v) { return Math.round(v * 100) / 100; }
   function r3(v) { return Math.round(v * 1000) / 1000; }
-  function parseState(a) { return { x: a[0], y: a[1], z: a[2], q: [a[3], a[4], a[5], a[6]], speed: a[7], hp: a[8], alive: !!a[9] }; }
+  function parseState(a) { return { x: a[0], y: a[1], z: a[2], q: [a[3], a[4], a[5], a[6]], speed: a[7], hp: a[8], alive: !!a[9], vx: Number(a[10]) || 0, vy: Number(a[11]) || 0, vz: Number(a[12]) || 0 }; }
   function playerFaction(S, id) {
     if (!S || !S.room || !S.room.players) return 'A';
     for (var i = 0; i < S.room.players.length; i++) if (S.room.players[i].id === id) return S.room.players[i].faction === 'B' ? 'B' : 'A';
@@ -80,15 +80,17 @@
     if (!st) return;
     var a = B.proxies[id] || makeProxy(id, faction); if (!a) return;
     a.x = st.x; a.y = st.y; a.z = st.z;
-    a.dir.set(0, 0, -1).applyQuaternion(new THREE.Quaternion(st.q[0], st.q[1], st.q[2], st.q[3]));
+    /* 第 186 轮：同步完整姿态四元数（含滚转），不再把 roll 清零后 _syncOrientation，否则对方做滚转时总被看成平飞。 */
+    var _qs = st.q || [0, 0, 0, 1];
+    var _qi = new THREE.Quaternion(_qs[0], _qs[1], _qs[2], _qs[3]);
+    if (_qi.lengthSq() < 1e-8) _qi.set(0, 0, 0, 1); else _qi.normalize();
+    a.dir.set(0, 0, -1).applyQuaternion(_qi);
     a.roll = 0; a._latTarget = 0;
-    /* 第 145 轮：快照只更新目标值，网格位置/姿态在 smoothProxies 中逐帧插值，避免 15Hz 一格一格。 */
-    a._saveQ.copy(a.mesh.quaternion);
-    try { a._syncOrientation(0); } catch (e) {}
     if (!a._netTargetQ) a._netTargetQ = new THREE.Quaternion();
-    a._netTargetQ.copy(a.mesh.quaternion);
-    if (!a._netInit) { a._netInit = true; a.mesh.position.set(st.x, st.y, st.z); a.mesh.quaternion.copy(a._netTargetQ); }
-    else { a.mesh.quaternion.copy(a._saveQ); }
+    a._netTargetQ.copy(_qi);
+    if (a._quat) a._quat.copy(_qi);
+    if (!a._netInit) { a._netInit = true; a.mesh.position.set(st.x, st.y, st.z); a.mesh.quaternion.copy(_qi); }
+    /* 之后由 smoothProxies 的 slerp 把当前网格姿态平滑到新目标，避免 15Hz 卡顿。 */
     a.speed = st.speed;
     if (B.role === 'host') {
       /* 房主权威：死亡由原版 applyDamage 或访客上报的 alive=false（坠毁/主动死亡）共同决定；活着时血量仍以房主结算为准。 */
@@ -164,12 +166,42 @@
     if (pa) return feedPlayer(id);
     return feedPlayer(id);
   }
+  function actorKeyOf(info) { return (info && info.t || '') + '|' + (info && info.n || ''); }
+  /* 房主权威伤害贡献记录：同一目标的每次有效伤害都登记来源，死亡时按首次命中顺序汇总。 */
+  function noteDamageActor(victimKey, actor, cause) {
+    if (B.role !== 'host' || !victimKey || !actor || !actor.n) return;
+    var now = Date.now(), e = B._damageBy[victimKey];
+    if (!e || now - (e.at || 0) > 12000) { e = { at: now, list: [] }; B._damageBy[victimKey] = e; }
+    e.at = now;
+    var key = actorKeyOf(actor);
+    for (var i = 0; i < e.list.length; i++) if (e.list[i].key === key) return;
+    e.list.push({ key: key, n: actor.n, t: actor.t });
+    if (e.list.length > 8) e.list.length = 8;
+  }
+  function actorFromGame(owner, shooter) {
+    if (owner === 'player' || shooter === AC.Player) return feedPlayer('host');
+    if (shooter && shooter._mpAiName) return feedAi(shooter);
+    if (shooter && shooter.mpId) return feedActorFromId(shooter.mpId);
+    if (owner === 'ally') return { n: 'AI', t: 'A' };
+    if (owner === 'enemy') return { n: 'AI', t: 'B' };
+    return null;
+  }
+  function noteGameDamage(target, owner, shooter, cause) {
+    if (B.role !== 'host' || !target) return;
+    var vkey = target.mpId || (target.uid != null ? ('npc_' + target.uid) : '');
+    var actor = actorFromGame(owner || '', shooter);
+    if (vkey && actor) noteDamageActor(vkey, actor, cause);
+  }
   function recordDeathEvent(victimKey, victim, killer, cause) {
     if (B.role !== 'host' || !victimKey) return;
     var now = Date.now(), last = B._lastDeathAt[victimKey] || 0;
     if (now - last < 1500) return;
     B._lastDeathAt[victimKey] = now;
-    if (killer) feedPush({ k: 'kill', kn: killer.n, kt: killer.t, vn: victim.n, vt: victim.t, cause: cause || 'gun' });
+    var entry = B._damageBy[victimKey], list = [];
+    if (entry && now - (entry.at || 0) <= 12000) list = entry.list.map(function (x) { return { n: x.n, t: x.t }; });
+    B._damageBy[victimKey] = null;
+    if (!list.length && killer) list = [{ n: killer.n, t: killer.t }];
+    if (list.length) feedPush({ k: 'kill', ks: list, vn: victim.n, vt: victim.t, cause: cause || 'gun' });
     else feedPush({ k: 'death', vn: victim.n, vt: victim.t, cause: cause || 'crash' });
   }
   function noteAttacker(attacker, cause, shooterId) { B._pendingKiller = attacker || null; B._pendingShooterId = shooterId || ''; B._pendingKillerAt = Date.now(); B._pendingCause = cause || 'gun'; }
@@ -200,6 +232,7 @@
   function handleRemoteHit(shooterId, m) {
     var dmg = Math.max(0, Number(m.dmg) || 0); if (!(dmg > 0)) return;
     var targetId = String(m.target || ''), cause = m.cause || 'gun', killed = false, pts = 0;
+    noteDamageActor(targetId, feedPlayer(shooterId), cause);
     if (targetId === 'host') {
       if (AC.Player && AC.Player.alive) {
         var hb = AC.Player.health;
@@ -253,9 +286,11 @@
           if (m.av) B.avatars[id] = String(m.av); if (m.nm) B.names[id] = String(m.nm);
           if (m.shotsB || m.shotsM || m.shotsF) B.remoteShots[id] = { b: m.shotsB || [], m: m.shotsM || [], f: m.shotsF || [] };
           B._playerThreats[id] = { lockId: m.lockId || '', mslIds: Array.isArray(m.mslIds) ? m.mslIds : [] };
-          if (!B._feedJoined[id]) { B._feedJoined[id] = true; var _jp = feedPlayer(id); feedPush({ k: 'join', pn: _jp.n, pt: _jp.t }); }
+          if (!B._feedJoined[id]) { B._feedJoined[id] = true; if (B.phase === 'playing' || (B.phase === 'deploy' && B._rosterGreeted)) { var _jp = feedPlayer(id); feedPush({ k: 'join', pn: _jp.n, pt: _jp.t }); } }
           if (m.idk) noteGuestIdentity(id, m.idk);
-          B.remotes[id] = parseState(m.st);
+          var _ns = parseState(m.st); _ns._rxAt = Date.now();
+          if (B._needResync && B._needResync[id] && !m.corr) { /* 等访客确认已被拉回房主权威姿态，期间不采纳旧客户端位置 */ }
+          else { B.remotes[id] = _ns; if (m.corr) B._needResync[id] = false; }
           var rv = m.rv || 0;
           if (B.remoteRev[id] === undefined) B.remoteRev[id] = rv;
           else if (rv !== B.remoteRev[id]) {
@@ -286,7 +321,7 @@
     var players = { host: playerState() };
     for (var id in B.remotes) if (Object.prototype.hasOwnProperty.call(B.remotes, id)) {
       var r = B.remotes[id];
-      if (r) players[id] = [r2(r.x), r2(r.y), r2(r.z), r3(r.q[0]), r3(r.q[1]), r3(r.q[2]), r3(r.q[3]), r1(r.speed), r.hp, r.alive ? 1 : 0];
+      if (r) players[id] = [r2(r.x), r2(r.y), r2(r.z), r3(r.q[0]), r3(r.q[1]), r3(r.q[2]), r3(r.q[3]), r1(r.speed), r.hp, r.alive ? 1 : 0, r1(r.vx || 0), r1(r.vy || 0), r1(r.vz || 0)];
     }
     /* 房主权威：访客玩家血量/存活以本端原版代理的受击结果为准，覆盖访客自报的 hp/alive。 */
     for (var pid2 in B.proxies) if (Object.prototype.hasOwnProperty.call(B.proxies, pid2) && pid2.indexOf('npc_') !== 0 && players[pid2]) {
@@ -336,7 +371,8 @@
     addPlayerThreat('host', collectPlayerThreatInfo());
     for (var _ptid in B._playerThreats) if (Object.prototype.hasOwnProperty.call(B._playerThreats, _ptid)) addPlayerThreat(_ptid, B._playerThreats[_ptid]);
     B.locked = !!(_threatBy.host && _threatBy.host.locked); B.incoming = !!(_threatBy.host && _threatBy.host.incoming > 0);
-    var msg = JSON.stringify({ t: 'mps', players: players, npcs: npcs, hostId: 'host', lats: B.lats, killsBy: B.killsBy, avatars: B.avatars, names: B.names, times: B.timeBy, deathsBy: B.deathsBy, scores: B.scoreBy, elapsed: B.matchTime, ciws: B._ciwsShots, ciwsPos: (B.ciws || []).map(function (c) { return [c.x, c.z, c.team]; }), bullets: _bl, missiles: _ms, flares: _fl, threat: B._threatBy, feed: B.feedRecent.slice(-24) });
+    var _resync = {}; for (var _rsId in (B._needResync || {})) if (B._needResync[_rsId] && players[_rsId]) _resync[_rsId] = players[_rsId].slice(0, 13);
+    var msg = JSON.stringify({ t: 'mps', players: players, npcs: npcs, resync: _resync, hostId: 'host', lats: B.lats, killsBy: B.killsBy, avatars: B.avatars, names: B.names, times: B.timeBy, deathsBy: B.deathsBy, scores: B.scoreBy, elapsed: B.matchTime, ciws: B._ciwsShots, ciwsPos: (B.ciws || []).map(function (c) { return [c.x, c.z, c.team]; }), bullets: _bl, missiles: _ms, flares: _fl, threat: B._threatBy, feed: B.feedRecent.slice(-24) });
     for (var pid in S.links) {
       if (!Object.prototype.hasOwnProperty.call(S.links, pid)) continue;
       var l = S.links[pid];
@@ -378,6 +414,17 @@
         else if (Math.abs(hp - AC.Player.health) > 0.0001) AC.Player.health = hp;
         B._lastNetHp = hp;
         if (!aliveNet && AC.Player.alive) { try { AC.Player.destroy('missile'); } catch (e2) {} }
+      }
+      if (m.resync && m.resync[B.selfId] && AC.Player && AC.Player.alive) {
+        var _rr = m.resync[B.selfId];
+        try {
+          AC.Player.pos.set(_rr[0], _rr[1], _rr[2]); AC.Player.quat.set(_rr[3], _rr[4], _rr[5], _rr[6]).normalize();
+          AC.Player.forward.set(0, 0, -1).applyQuaternion(AC.Player.quat); AC.Player.right.set(1, 0, 0).applyQuaternion(AC.Player.quat); AC.Player.up.set(0, 1, 0).applyQuaternion(AC.Player.quat);
+          if (_rr.length > 12) { AC.Player.vx = _rr[10] || 0; AC.Player.vy = _rr[11] || 0; AC.Player.vz = _rr[12] || 0; var _vl = Math.sqrt(AC.Player.vx * AC.Player.vx + AC.Player.vy * AC.Player.vy + AC.Player.vz * AC.Player.vz); if (_vl > 0.01) AC.Player.velDir.set(AC.Player.vx / _vl, AC.Player.vy / _vl, AC.Player.vz / _vl); }
+          AC.Player.speed = Number(_rr[7]) || AC.Player.speed;
+          if (AC.Player._syncCockpit) AC.Player._syncCockpit();
+          B._needCorrAck = true;
+        } catch (e3) {}
       }
       if (m.npcs) {
         for (var ni = 0; ni < m.npcs.length; ni++) {
@@ -697,7 +744,7 @@
     var invBtn = document.getElementById('mpMenuInvite'); if (invBtn) invBtn.style.display = B.role === 'host' ? '' : 'none';
   }
   function setupMenuState() {
-    B.menuOpen = false; B.lats = { host: 0 }; B.rtt = {}; B.pingAcc = 0; B.pingSent = 0; B.supplyArmed = false; B.supplyWarned = false; B.killsBy = { host: 0 }; B.myKills = 0; B.spawnPlaced = false; B.avatars = {}; B.names = {}; B.timeBy = { host: 0 }; B.myTime = 0; B._lastWall = 0; B._lastNetHp = null; B.deathsBy = { host: 0 }; B.myDeaths = 0; B.scoreBy = { host: 0 }; B.myScore = 0; B._escGuardUntil = 0; B.matchTime = 0; B.scoreboard = false; B.aiRespawnAt = {}; B.ciws = null; B._ciwsShots = []; B._ciwsSeq = 0; B._lastCiwsSeq = 0; B.locked = false; B.incoming = false; B._threatPrev = { locked: false, incoming: false }; B._ghostBullets = null; B._ghostMissiles = null; B._threatBy = {}; B.remoteShots = {}; B._playerThreats = {}; B.pidIdentity = {}; B.records = {}; B._idRestored = {}; B.pidFaction = {}; B.feedSeq = 0; B.feedRecent = []; B._feedJoined = {}; B._lastDeathAt = {}; B._pendingKiller = null; B._pendingKillerAt = 0; B._feedLastId = 0; B._aiMemo = {};
+    B.menuOpen = false; B.lats = { host: 0 }; B.rtt = {}; B.pingAcc = 0; B.pingSent = 0; B.supplyArmed = false; B.supplyWarned = false; B.killsBy = { host: 0 }; B.myKills = 0; B.spawnPlaced = false; B.avatars = {}; B.names = {}; B.timeBy = { host: 0 }; B.myTime = 0; B._lastWall = 0; B._lastNetHp = null; B.deathsBy = { host: 0 }; B.myDeaths = 0; B.scoreBy = { host: 0 }; B.myScore = 0; B._escGuardUntil = 0; B.matchTime = 0; B.scoreboard = false; B.aiRespawnAt = {}; B.ciws = null; B._ciwsShots = []; B._ciwsSeq = 0; B._lastCiwsSeq = 0; B.locked = false; B.incoming = false; B._threatPrev = { locked: false, incoming: false }; B._ghostBullets = null; B._ghostMissiles = null; B._threatBy = {}; B.remoteShots = {}; B._playerThreats = {}; B.pidIdentity = {}; B.records = {}; B._idRestored = {}; B.pidFaction = {}; B._damageBy = {}; B._needResync = {}; B._needCorrAck = false; B.feedSeq = 0; B.feedRecent = []; B._feedJoined = {}; B._lastDeathAt = {}; B._pendingKiller = null; B._pendingKillerAt = 0; B._feedLastId = 0; B._aiMemo = {};
     ensureMenu(); ensureExtras(); var m = document.getElementById('mpMatchMenu'); if (m) m.classList.add('hidden'); var sb0 = document.getElementById('mpScoreboard'); if (sb0) sb0.classList.add('hidden'); var tm0 = document.getElementById('mpTopTimer'); if (tm0) { tm0.textContent = ''; tm0.style.display = 'block'; }
     var tp = document.getElementById('tcPause'); if (tp && !tp._mpOld) { tp._mpOld = tp.textContent; tp.textContent = '☰ 菜单'; }
   }
@@ -757,7 +804,7 @@
   }
   function beginLoading() {
     ensureDeployUI(); setLoadingBackground(B.mapId || 'coast');
-    B.phase = 'loading'; B.deploying = false; B.deploySelected = null; B.loadingStart = Date.now(); if (AC.MP && AC.MP.Feed) AC.MP.Feed.clear(); releasePointerControl(); B._deploySignal = !!B._pendingDeploy; B._pendingDeploy = false; B._deployAnnounced = false; B._deploySignals = {}; B._loadingPct = -1; B._deployTick = 0;
+    B.phase = 'loading'; B.deploying = false; B.deploySelected = null; B.loadingStart = Date.now(); B._rosterGreeted = false; if (B._rosterTimers) { for (var _rt = 0; _rt < B._rosterTimers.length; _rt++) clearTimeout(B._rosterTimers[_rt]); } B._rosterTimers = []; if (AC.MP && AC.MP.Feed) AC.MP.Feed.clear(); releasePointerControl(); B._deploySignal = !!B._pendingDeploy; B._pendingDeploy = false; B._deployAnnounced = false; B._deploySignals = {}; B._loadingPct = -1; B._deployTick = 0;
     setLocalUndeployed();
     var tip = DEPLOY_TIPS[Math.floor(Math.random() * DEPLOY_TIPS.length)] || DEPLOY_TIPS[0];
     var tipEl = document.getElementById('mpLoadTip'); if (tipEl) tipEl.textContent = tip;
@@ -782,6 +829,21 @@
     if (!B.active || B.phase !== 'loading') B._pendingDeploy = true;
     if (B.phase === 'loading' && Date.now() - B.loadingStart >= 3000) enterDeploy();
   }
+  function queueRosterJoinFeed() {
+    if (B._rosterGreeted || !AC.MP || !AC.MP.Feed || !AC.MP.Feed.addLocal) return;
+    B._rosterGreeted = true;
+    var S = sec(), order = ['host'];
+    if (S && S.room && S.room.players) for (var i = 0; i < S.room.players.length; i++) { var _rid = S.room.players[i] && S.room.players[i].id; if (_rid && _rid !== 'host' && order.indexOf(_rid) < 0) order.push(_rid); }
+    if (B.selfId && order.indexOf(B.selfId) < 0) order.push(B.selfId);
+    B._rosterTimers = [];
+    for (var k = 0; k < order.length; k++) (function (pid, idx) {
+      var _tm = setTimeout(function () {
+        if (!B.active || B.phase === 'result' || B.phase === 'loading') return;
+        var p = feedPlayer(pid); if (AC.MP && AC.MP.Feed) AC.MP.Feed.addLocal({ k: 'join', pn: p.n, pt: p.t });
+      }, idx * 450);
+      B._rosterTimers.push(_tm);
+    })(order[k], k);
+  }
   function enterDeploy() {
     if (!B.active || (B.phase !== 'loading' && B.phase !== 'deploy')) return;
     ensureDeployUI();
@@ -792,6 +854,7 @@
     var tm = document.getElementById('mpTopTimer'); if (tm) tm.style.display = 'none';
     document.body.classList.add('mp-deploy-on');
     updateDeployButtons(); updateTimerHud();
+    queueRosterJoinFeed();
     try { drawDeployMap(true); } catch (e) {}
   }
   function chooseDeploySpawn(team) {
@@ -1007,6 +1070,7 @@
     /* 第 158 轮：「数据不上榜」是全局设置，多人结算、累计击落与时长同样禁止上传。 */
     var _rankBlocked = !!(AC.Lobby && AC.Lobby.settings && AC.Lobby.settings.noUpload);
     if (!_rankBlocked) { try { if (AC.Toy && AC.Toy.reportMp) AC.Toy.reportMp({ kills: kills, time: time }); } catch (e) {} }
+    if (B._rosterTimers) { for (var _rt2 = 0; _rt2 < B._rosterTimers.length; _rt2++) clearTimeout(B._rosterTimers[_rt2]); } B._rosterTimers = [];
     B.active = false; B.menuOpen = false; B.scoreboard = false; B.phase = 'result'; B.deploying = false; B.respawning = false; releasePointerControl(); if (AC.MP && AC.MP.Feed) AC.MP.Feed.clear(); if (AC.MP && AC.MP.Feed) { var _fb = document.getElementById('mpFeed'); if (_fb) _fb.classList.add('hidden'); }
     hideDeployScreens();
     var sb0 = document.getElementById('mpScoreboard'); if (sb0) sb0.classList.add('hidden');
@@ -1238,6 +1302,50 @@
     B.aiRespawnAt = { A: 0, B: 0 };
   }
 
+  /* 第 186 轮：房主权威的两机机身碰撞。只用小半径球体包住机身，不按翼展判定；同归且做阵营规则。 */
+  function collisionRadius(a) {
+    if (a === AC.Player) return 4.2;
+    if (a && a.mpProxy) return 5.2;
+    var ms = (a && a.def && a.def.modelSize) || 12;
+    return Math.max(3.2, Math.min(6.0, ms * 0.3));
+  }
+  function checkAircraftCollisions() {
+    if (B.role !== 'host' || !AC.Game || !AC.Player) return;
+    var S = sec(), G = AC.Game, acts = [];
+    if (AC.Player.alive && !AC.Player.dying) acts.push({ key: 'host', a: AC.Player, x: AC.Player.pos.x, y: AC.Player.pos.y, z: AC.Player.pos.z, r: collisionRadius(AC.Player), team: myTeam(), pid: 'host', info: feedPlayer('host') });
+    for (var id in B.proxies) if (Object.prototype.hasOwnProperty.call(B.proxies, id) && id.indexOf('npc_') !== 0) {
+      var pa = B.proxies[id]; if (!pa || pa.alive === false || pa.dying || pa.health <= 0) continue;
+      acts.push({ key: id, a: pa, x: pa.x, y: pa.y, z: pa.z, r: collisionRadius(pa), team: playerFaction(S, id), pid: id, info: feedPlayer(id) });
+    }
+    var pool = (G.allies || []).concat(G.enemies || []);
+    for (var i = 0; i < pool.length; i++) {
+      var a = pool[i]; if (!a || a.mpProxy || a.uid == null || !a.alive || a.dying) continue;
+      acts.push({ key: 'npc_' + a.uid, a: a, x: a.x, y: a.y, z: a.z, r: collisionRadius(a), team: a._mpTeam || (a.isAlly ? 'A' : 'B'), pid: null, info: { n: a._mpAiName || 'AI', t: a._mpTeam || (a.isAlly ? 'A' : 'B') } });
+    }
+    for (var i = 0; i < acts.length; i++) for (var j = i + 1; j < acts.length; j++) {
+      var A = acts[i], C = acts[j]; if (!A.a.alive || !C.a.alive || A.a.dying || C.a.dying) continue;
+      var dx = A.x - C.x, dy = A.y - C.y, dz = A.z - C.z, rr = A.r + C.r;
+      if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
+      var now = Date.now(), friendly = A.team === C.team;
+      B._lastDeathAt[A.key] = now; B._lastDeathAt[C.key] = now; B._damageBy[A.key] = null; B._damageBy[C.key] = null;
+      feedPush({ k: 'collision', ks: [{ n: A.info.n, t: A.info.t }, { n: C.info.n, t: C.info.t }], cause: 'collision' });
+      /* 敌方互撞：双方玩家各记一个击杀并各得 100 分；友军相撞只记死亡，不计击杀/得分。 */
+      if (!friendly) {
+        for (var z = 0; z < 2; z++) {
+          var w = z === 0 ? A : C; if (!w.pid) continue;
+          if (w.pid === 'host') { G.kills = (G.kills || 0) + 1; G.score = (G.score || 0) + 100; B.killsBy.host = G.kills; B.scoreBy.host = G.score; }
+          else { B.killsBy[w.pid] = (B.killsBy[w.pid] || 0) + 1; B.scoreBy[w.pid] = (B.scoreBy[w.pid] || 0) + 100; }
+        }
+      }
+      for (var z2 = 0; z2 < 2; z2++) {
+        var q = z2 === 0 ? A : C;
+        try { q.a.applyDamage(1e9, q.x, q.y, q.z, 'collision'); } catch (e) {}
+      }
+      /* 本帧只允许每个存活对象参与一次碰撞，避免三机同点重复结算。 */
+      break;
+    }
+  }
+
   /* 第 145 轮：所有远程代理的可视位置/姿态做指数插值（略延迟换平滑）；权威 .x/.y/.z 与 .dir 仍为目标值供房主判定。 */
   function smoothProxies(dt) {
     var kp = 1 - Math.exp(-Math.min(0.1, dt) * 14);
@@ -1275,9 +1383,23 @@
     if (B.role === 'host') { initCiws(); }
     if (B.role === 'host' && B.aiSpawned) updateAiRespawn(S);
     if (B.role === 'host') updateCiws(dt);
+    // 第 186 轮：访客失联/最小化超过 350ms，房主用最后速度前推权威代理，并标记需要姿态回同步。
+    if (B.role === 'host') {
+      var _nowEx = Date.now();
+      for (var _exId in B.remotes) if (Object.prototype.hasOwnProperty.call(B.remotes, _exId)) {
+        var _r = B.remotes[_exId]; if (!_r) continue;
+        var _age = _nowEx - (_r._rxAt || _nowEx);
+        if (_age > 350 && _r.alive && !(B.proxies[_exId] && (B.proxies[_exId].dying || B.proxies[_exId].health <= 0 || B.proxies[_exId].alive === false))) {
+          if (!B._needResync[_exId]) B._needResync[_exId] = true;
+          var _dtE = Math.min(0.1, (_nowEx - (_r._exAt || _nowEx)) / 1000); _r._exAt = _nowEx;
+          if (_dtE > 0) { var _damp = Math.exp(-_dtE / 5); _r.vx = (_r.vx || 0) * _damp; _r.vy = (_r.vy || 0) * _damp; _r.vz = (_r.vz || 0) * _damp; _r.x += _r.vx * _dtE; _r.y += _r.vy * _dtE; _r.z += _r.vz * _dtE; _r.speed = Math.sqrt(_r.vx * _r.vx + _r.vy * _r.vy + _r.vz * _r.vz); }
+        } else { _r._exAt = 0; }
+      }
+    }
     // 更新远端代理
     for (var id in B.remotes) if (Object.prototype.hasOwnProperty.call(B.remotes, id)) updateProxy(id, B.remotes[id], playerFaction(S, id));
     smoothProxies(dt);
+    if (B.role === 'host' && B.phase === 'playing' && AC.Game && AC.Game.state === 'playing') checkAircraftCollisions();
     if (B.role === 'host') {
       for (var _did in B.proxies) if (Object.prototype.hasOwnProperty.call(B.proxies, _did) && _did.indexOf('npc_') !== 0) {
         var _da = B.proxies[_did]; if (!_da) continue;
@@ -1302,7 +1424,8 @@
         try {
           var _gwl = collectLocalWeapons();
           var _gpt = collectPlayerThreatInfo();
-          S.hostLink.fast.send(JSON.stringify({ t: 'mpp', st: playerState(), rv: B.rev, av: myAvatarUrl(), nm: myNickName(), idk: myIdentity(), shotsB: _gwl.b, shotsM: _gwl.m, shotsF: _gwl.f, lockId: _gpt.lockId, mslIds: _gpt.mslIds }));
+          var _gcorr = B._needCorrAck ? 1 : 0; B._needCorrAck = false;
+          S.hostLink.fast.send(JSON.stringify({ t: 'mpp', corr: _gcorr, st: playerState(), rv: B.rev, av: myAvatarUrl(), nm: myNickName(), idk: myIdentity(), shotsB: _gwl.b, shotsM: _gwl.m, shotsF: _gwl.f, lockId: _gpt.lockId, mslIds: _gpt.mslIds }));
         } catch (e) {}
       }
     }
@@ -1324,7 +1447,7 @@
   /* 给原版 Game 的钩子用：原版暂停/死亡/回大厅在联机时的行为后续再细化。 */
   function isActive() { return !!B.active; }
   B.update = update;   // 原版 Game._mpBattle = B 时能调用此方法
-  B.onLocalDeath = onLocalDeath; B.onDeathTimer = onDeathTimer; B.onPointerLockLost = onPointerLockLost;
+  B.onLocalDeath = onLocalDeath; B.onDeathTimer = onDeathTimer; B.onPointerLockLost = onPointerLockLost; B.onEnemyKilled = onEnemyKilled; B.onAllyKilled = onAllyKilled; B.noteAttacker = noteAttacker; B.noteGameDamage = noteGameDamage; B.noteDamageActor = noteDamageActor;
   AC.MP.Battle = {
     isActive: isActive, state: state, startHost: startHost, startGuest: startGuest,
     update: update, leaveToRoom: leaveOriginalToRoom, onLocalDeath: onLocalDeath, onDeathTimer: onDeathTimer, onEndMessage: onEndMessage, onGuestLeft: onGuestLeft, onMidGuest: onMidGuest, onPointerLockLost: onPointerLockLost, maskCiwsBullets: maskCiwsBullets, isInputBlocked: isInputBlocked, onDeploySignal: onDeploySignal, onMenuKey: onMenuKey, onEnemyKilled: onEnemyKilled, onAllyKilled: onAllyKilled, noteAttacker: noteAttacker

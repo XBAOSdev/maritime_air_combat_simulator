@@ -3061,3 +3061,10 @@ body.mp-deploy-on #kbHints, body.mp-deploy-on #touchLayer, body.mp-deploy-on #tc
 /* 第 185 轮：虚拟摇杆待机隐藏，按下空白处才在手指落点显示浮动摇杆。 */
 #touchLayer #tcStick { opacity: 0; pointer-events: none; }
 #touchLayer #tcStick.tc-stick-live { opacity: 1; }
+
+/* 第 186 轮：战况条按 UI 宽度换行，最多三行，超出用省略号。 */
+.mp-feed { max-width: min(38vw, 340px); }
+.mp-feed-row { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; white-space: normal; overflow-wrap: anywhere; word-break: break-word; line-height: 1.4; align-items: initial; }
+.mp-feed .feed-verb { margin: 0 4px; color: rgba(232,214,170,.9); font-size: .92em; }
+.mp-feed .feed-plus { color: rgba(232,214,170,.85); }
+@media (max-width: 760px), (pointer: coarse) { .mp-feed { max-width: min(38vw, 230px); } .mp-feed-row { line-height: 1.35; } }

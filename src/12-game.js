@@ -265,6 +265,7 @@
            反馈链路；友军的战绩不再加给玩家（也不发击落音效与飘字）。 */
         onEnemyDamaged(enemy, damage, x, y, z, owner, cause, shooter) {
           if (!enemy.alive) return;
+          if (self._mpBattle && self._mpBattle.noteGameDamage) self._mpBattle.noteGameDamage(enemy, owner, shooter, cause);
           if (owner !== 'player') {
             // 友军造成的伤害：照常结算血量，但不进玩家的任何统计与提示
             const splashed = enemy.applyDamage(damage, x, y, z, cause);
@@ -307,6 +308,7 @@
            音，与机炮命中的"叮"明确区分 —— 所以这里只做透传。 */
         onPlayerDamaged(damage, x, y, z, kind, attacker) {
           if (!AC.Player.alive) return;
+          if (self._mpBattle && self._mpBattle.noteGameDamage) self._mpBattle.noteGameDamage(AC.Player, 'enemy', attacker, kind);
           if (self._mpBattle && self._mpBattle.noteAttacker) self._mpBattle.noteAttacker(attacker, kind);
           const before = AC.Player.health;
           AC.Player.applyDamage(damage, x, y, z, kind);
@@ -321,6 +323,7 @@
            损失掉的是"帮你分担火力的人"。 */
         onAllyDamaged(ally, damage, x, y, z, shooter, cause) {
           if (!ally.alive) return;
+          if (self._mpBattle && self._mpBattle.noteGameDamage) self._mpBattle.noteGameDamage(ally, 'enemy', shooter, cause);
           const killed = ally.applyDamage(damage, x, y, z, cause);
           if (killed) {
             if (self._mpBattle && self._mpBattle.onAllyKilled) self._mpBattle.onAllyKilled(ally, shooter, cause);
