@@ -81,9 +81,8 @@
        【本轮】默认由 fine 改为 ultra —— 新玩家/脏存档默认进极致档；
        存档里明确保存过 'fine'/'smooth' 的老玩家不受影响。 */
     readMaterialPref() {
-      const raw = readJSON(K_SET, {});
-      const m = raw && raw.material;
-      return (m === 'smooth' || m === 'fine') ? m : 'ultra';
+      /* 第 188 轮：材质统一以极致为基线；旧设备浏览器缓存里的 smooth/fine 也一律强制切回 ultra。 */
+      return 'ultra';
     },
 
     bind() {
@@ -99,6 +98,8 @@
          初值一律取 DEFAULTS，不写字面量：改默认值只改一处。 */
       this.settings.panels = DEFAULTS.panels;
       this.settings.touchLayout = DEFAULTS.touchLayout;
+      /* 材质选项已从界面隐藏：旧本地缓存无论保存了什么档位，启动即强制极致。 */
+      this.settings.material = 'ultra';
       /* 旧档位迁移：low/medium/high 三档已删除，统一映射到新基础档 */
       if ([ 'low', 'medium', 'high' ].indexOf(this.settings.trailQuality) >= 0) {
         this.settings.trailQuality = 'basic';
@@ -306,19 +307,9 @@
       const mt = $('setMaterial');
       if (mt) {
         mt.addEventListener('change', function () {
-          const v = this.value;
-          self.settings.material = (v === 'smooth' || v === 'fine') ? v : 'ultra';
+          self.settings.material = 'ultra';
           self.applySettings();
           self._syncSettingsUI();
-          if (AC.Audio) AC.Audio.uiClick();
-          if (AC.Game && AC.Game.toast) {
-            const tipText = {
-              smooth: '流畅 轻量模型',
-              fine: '精致 细致海面与地形',
-              ultra: '极致 写实山峦与云层'
-            }[self.settings.material] || '精致 细致海面与地形';
-            AC.Game.toast('材质已切换', tipText, 1400, 'info');
-          }
         });
       }
 
@@ -504,10 +495,8 @@
       if (AC.Game && AC.Game.setAdaptive) AC.Game.setAdaptive(s.adaptive);
       /* 材质：流畅/精致/极致。落点是「海面材质 + 岛屿几何 + 云层 + 机尾模型」
          四件事，由 12-game 统一转发（它同时持有 World 与 Cockpit 的引用）。 */
-      if (AC.Game && AC.Game.setMaterialQuality) {
-        const m = (s.material === 'smooth' || s.material === 'fine') ? s.material : 'ultra';
-        AC.Game.setMaterialQuality(m);
-      }
+      s.material = 'ultra';   /* 第 188 轮：不再允许旧缓存或界面把材质切到流畅/精致。 */
+      if (AC.Game && AC.Game.setMaterialQuality) AC.Game.setMaterialQuality('ultra');
       /* 帧率显示：HUD 只读 CFG.hud.fps，所以由它把值写回去 */
       if (AC.HUD && AC.HUD.setFps) AC.HUD.setFps(s.fps !== false);
       else if (CFG.hud) CFG.hud.fps = (s.fps !== false);
@@ -565,12 +554,7 @@
       if (q) q.value = String(s.quality);
 
       const mt = $('setMaterial');
-      if (mt) {
-        const m = (s.material === 'smooth' || s.material === 'fine') ? s.material : 'ultra';
-        /* 选项缺失时（被裁剪过的构建 / 旧页面缓存）退回默认档，
-           否则 select.value 会悬空，界面显示的档位与实际生效的不一致。 */
-        mt.value = mt.querySelector('option[value="' + m + '"]') ? m : 'ultra';
-      }
+      if (mt) mt.value = 'ultra';
 
       const fp = $('setFps');
       if (fp) fp.checked = (s.fps !== false);

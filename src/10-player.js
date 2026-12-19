@@ -689,28 +689,36 @@
       const uX = this.up ? this.up.x : 0;
       const uY = this.up ? this.up.y : 1;
       const uZ = this.up ? this.up.z : 0;
-      const TAIL = 5.0;       // 机尾喷口附近（座舱系 +z 向机尾）
-      const SIDE = 1.25;      // 左右离中线（喷口外侧）
-      const DROP = 0.55;      // 机腹下方
+      const EA = F.ejectAccel || {};
+      const INH = F.inherit == null ? 0.98 : F.inherit;
+      const SIDE_INIT = F.ejectSideSpeed == null ? 24 : F.ejectSideSpeed;
+      /* 第 190 轮：双弹从机腹下方同一个确定点投放，不再从左右翼根分别生成；
+         初速左右分开由弹射加速度/速度完成，发射点始终在机腹下方，避免穿过机翼。 */
+      const TAIL = 2.0;       // 机体中心向后 2m 的机腹位置
+      const DROP = 1.8;       // 机腹下方 1.8m，保证出舱就在机腹之下
       for (let i = 0; i < k; i++) {
         /* i=0 → 右下（+右向量）；i=1 → 左下（−右向量） */
         const s = i === 0 ? 1 : -1;
         AC.Projectiles.releaseFlare({
           side: 'blue',
-          x: this.pos.x - fX * TAIL + rX * SIDE * s - uX * DROP,
-          y: this.pos.y - fY * TAIL + rY * SIDE * s - uY * DROP,
-          z: this.pos.z - fZ * TAIL + rZ * SIDE * s - uZ * DROP,
+          x: this.pos.x - fX * TAIL - uX * DROP,
+          y: this.pos.y - fY * TAIL - uY * DROP,
+          z: this.pos.z - fZ * TAIL - uZ * DROP,
           /* 【第 93 轮】惯性继承 0.22 → **0.90**。
              旧版只继承 22% 的机体速度，干扰弹一出舱就"停在空中"，
              完全不跟随飞机 —— 违反惯性。真实投放的诱饵离开挂架后，
              初速几乎等于载机速度（只多一个向后的弹射分量），之后才被
              空气阻力拖慢。这里保留 10% 的损失来体现"出舱即开始减速"。 */
-          vx: this.vx * 0.92 - fX * F.ejectBack + rX * 13 * s - uX * F.ejectDown +
+          vx: this.vx * INH - fX * F.ejectBack + rX * SIDE_INIT * s - uX * F.ejectDown +
             U.rand(-1, 1) * F.ejectSide,
-          vy: this.vy * 0.92 - fY * F.ejectBack + rY * 13 * s - uY * F.ejectDown +
+          vy: this.vy * INH - fY * F.ejectBack + rY * SIDE_INIT * s - uY * F.ejectDown +
             U.rand(-0.4, 0.4) * F.ejectSide,
-          vz: this.vz * 0.92 - fZ * F.ejectBack + rZ * 13 * s - uZ * F.ejectDown +
+          vz: this.vz * INH - fZ * F.ejectBack + rZ * SIDE_INIT * s - uZ * F.ejectDown +
             U.rand(-1, 1) * F.ejectSide,
+          /* 出舱后短时喷射：向后 + 外侧 + 向下，发射瞬间机体系固定方向 */
+          ax: -fX * (EA.back || 0) + rX * (EA.side || 0) * s - uX * (EA.down || 0),
+          ay: -fY * (EA.back || 0) + rY * (EA.side || 0) * s - uY * (EA.down || 0),
+          az: -fZ * (EA.back || 0) + rZ * (EA.side || 0) * s - uZ * (EA.down || 0),
           scale: 7
         });
       }
@@ -1202,6 +1210,27 @@
         this.speed = U.clamp(vLen, ES.minSpeedFloor, cap);
         if (vLen > 1e-4) this.velDir.copy(_v3).divideScalar(vLen);
         this.nCmd = nCmd;
+
+        /* 第 187 轮：反后飘约束。姿态可以快速掉头，但速度矢量必须留在机头前向锥内；
+           只把超过锥面的那部分速度方向转回机头（保持速度模长），不撤销失速/下沉/能量消耗。
+           默认 minDot=0.15（约 81° 迎角上限），此时仍可大迎角失速，却不会出现速度倒着走后持续后飘。 */
+        const AR = A.antiReverse;
+        if (AR && AR.enabled !== false) {
+          const dotF = this.velDir.dot(this.forward);
+          const _arBase = AR.minDot == null ? 0.15 : AR.minDot;
+          const _arLow = 1 - U.smoothstep(stall * (AR.lowFrom || 1.6), stall * (AR.lowTo || 2.8), this.speed);
+          const minD = _arBase * _arLow;
+          if (dotF < minD) {
+            _v.copy(this.forward).multiplyScalar(minD);
+            _v2.copy(this.velDir).addScaledVector(this.forward, -dotF);
+            const pl = _v2.length();
+            if (pl > 1e-6) _v.addScaledVector(_v2, Math.sqrt(Math.max(0, 1 - minD * minD)) / pl);
+            if (_v.lengthSq() > 1e-8) this.velDir.copy(_v).normalize();
+            /* 方向被强行拉回前向锥时按偏离程度扣一点能量，避免满杆持续盘旋反而变得更省能量。 */
+            const _sev = Math.max(0, Math.min(1, ((AR.minDot == null ? 0.15 : AR.minDot) - dotF) / (AR.minDot || 0.15)));
+            if (_sev > 0 && AR.bleed) this.speed = Math.max(ES.minSpeedFloor, this.speed - AR.bleed * _sev * dt);
+          }
+        }
       }
 
       this.slipAngle = Math.acos(U.clamp(this.velDir.dot(this.forward), -1, 1));

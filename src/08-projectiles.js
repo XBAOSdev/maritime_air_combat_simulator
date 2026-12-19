@@ -195,7 +195,8 @@
         this.flares.push({
           active: false, mesh: sp, side: 'blue',
           x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
-          life: 0, maxLife: 1, scale0: 6
+          life: 0, maxLife: 1, scale0: 6,
+          ax: 0, ay: 0, az: 0, ejectT: 0, ejectMax: 1, age: 0, seed: 0
         });
       }
 
@@ -402,6 +403,10 @@
       f.life = CFG.player.flare.life;
       f.maxLife = f.life;
       f.scale0 = opt.scale || 6;
+      const _EA = CFG.player.flare.ejectAccel || {};
+      f.ax = opt.ax || 0; f.ay = opt.ay || 0; f.az = opt.az || 0;
+      f.ejectMax = _EA.time == null ? 0.42 : _EA.time; f.ejectT = f.ejectMax;
+      f.age = 0; f.seed = Math.random() * Math.PI * 2;
       f.mesh.position.set(f.x, f.y, f.z);
       f.mesh.scale.setScalar(f.scale0);
       return f;
@@ -567,18 +572,31 @@
           continue;
         }
 
-        /* 空气阻力 + 重力。阻力 1.6 → **0.9**（第 93 轮）：
-           时间常数从 0.63 s 拉到 1.1 s，配合 0.90 的惯性继承，
-           干扰弹出舱后会**跟着飞机继续前飞一段**再被拖慢 ——
-           旧版阻尼太强，视觉上像"粘在原地"，没有惯性。 */
-        const d = Math.exp(-0.9 * dt);
-        f.vx *= d; f.vz *= d; f.vy = f.vy * d - 26 * dt;
+        /* 第 188 轮：空气阻力 + 重力 + 出舱短时喷射加速度。
+           发射初速已经在 releaseFlare 里继承载机前向速度；前 0.42s 再按发射瞬间机体系向后/外/下加速，
+           随后喷射结束，只剩与速度反向的空气阻力和重力，诱饵逐渐减速、下沉、变暗熄灭。 */
+        const FF = CFG.player.flare || {};
+        const grav = FF.gravity == null ? 18 : FF.gravity;
+        let ax = 0, ay = -grav, az = 0;
+        if (f.ejectT > 0) {
+          const burn = Math.min(dt, f.ejectT);
+          const u = Math.max(0, Math.min(1, f.ejectT / Math.max(1e-4, f.ejectMax || 0.42)));
+          const kBoost = 0.35 + 0.65 * u;
+          ax += f.ax * kBoost; ay += f.ay * kBoost; az += f.az * kBoost;
+          f.ejectT -= burn;
+        }
+        f.vx += ax * dt; f.vy += ay * dt; f.vz += az * dt;
+        const d = Math.exp(-(FF.drag == null ? 1.05 : FF.drag) * dt);
+        f.vx *= d; f.vz *= d; f.vy *= d;
         f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt;
+        f.age += dt;
 
         const t = f.life / f.maxLife;                 // 1 → 0
-        // 亮度靠尺寸表达：越接近熄灭越小（共用材质，避免 240 份材质）
+        // 出舱初期亮一下 + 高频轻微脉动，之后随燃烧寿命缩小变暗（共用 2 份 SpriteMaterial）
+        const flash = 1 + 0.30 * Math.exp(-f.age / 0.20);
+        const pulse = 0.94 + 0.06 * Math.sin(f.age * 36 + (f.seed || 0));
         f.mesh.position.set(f.x, f.y, f.z);
-        f.mesh.scale.setScalar(f.scale0 * (0.35 + 0.65 * t));
+        f.mesh.scale.setScalar(f.scale0 * (0.35 + 0.65 * t) * flash * pulse);
 
         AC.Effects.flareBurn(f, f.vx, f.vy, f.vz);
         alive++;

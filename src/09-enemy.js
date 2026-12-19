@@ -1111,17 +1111,24 @@
       const ux = ry * this.dir.z - rz * this.dir.y;
       const uy = rz * this.dir.x - rx * this.dir.z;
       const uz = rx * this.dir.y - ry * this.dir.x;
-      const TAIL = 4.5, SIDE = 1.4, DROP = 0.55;
+      const EA = F.ejectAccel || {};
+      const INH = F.inherit == null ? 0.98 : F.inherit;
+      const SIDE_INIT = F.ejectSideSpeed == null ? 24 : F.ejectSideSpeed;
+      /* 第 190 轮：与玩家一致，两枚诱饵从机腹下方同一个点投放，再向左/右、后、下弹出。 */
+      const TAIL = 2.0, DROP = 1.8;
       for (let i = 0; i < k; i++) {
         const s = i % 2 === 0 ? 1 : -1;
         AC.Projectiles.releaseFlare({
           side: side,
-          x: this.x - this.dir.x * TAIL + rx * SIDE * s - ux * DROP + U.rand(-0.8, 0.8),
-          y: this.y - this.dir.y * TAIL + ry * SIDE * s - uy * DROP + U.rand(-0.8, 0.8),
-          z: this.z - this.dir.z * TAIL + rz * SIDE * s - uz * DROP + U.rand(-0.8, 0.8),
-          vx: this.vx * 0.90 - this.dir.x * F.ejectBack + rx * 13 * s - ux * F.ejectDown,
-          vy: this.vy * 0.90 - this.dir.y * F.ejectBack + ry * 13 * s - uy * F.ejectDown,
-          vz: this.vz * 0.90 - this.dir.z * F.ejectBack + rz * 13 * s - uz * F.ejectDown,
+          x: this.x - this.dir.x * TAIL - ux * DROP,
+          y: this.y - this.dir.y * TAIL - uy * DROP,
+          z: this.z - this.dir.z * TAIL - uz * DROP,
+          vx: this.vx * INH - this.dir.x * F.ejectBack + rx * SIDE_INIT * s - ux * F.ejectDown,
+          vy: this.vy * INH - this.dir.y * F.ejectBack + ry * SIDE_INIT * s - uy * F.ejectDown,
+          vz: this.vz * INH - this.dir.z * F.ejectBack + rz * SIDE_INIT * s - uz * F.ejectDown,
+          ax: -this.dir.x * (EA.back || 0) + rx * (EA.side || 0) * s - ux * (EA.down || 0),
+          ay: -this.dir.y * (EA.back || 0) + ry * (EA.side || 0) * s - uy * (EA.down || 0),
+          az: -this.dir.z * (EA.back || 0) + rz * (EA.side || 0) * s - uz * (EA.down || 0),
           scale: 5.5
         });
       }

@@ -90,7 +90,7 @@
 
         <!-- 版本号与日期：语义化版本 vMAJOR.MINOR.PATCH_YYYY-MM-DD，钉在面板左上角。
              改版必须同步这里（规则见项目 MEMORY.md「版本号」一节）。 -->
-        <span class="lb-ver lb-ver-corner" id="lbVer">v3.8.86_2026-12-19</span>
+        <span class="lb-ver lb-ver-corner" id="lbVer">v3.8.90_2026-12-19</span>
 
         <!-- ---------------- 顶部正中：品牌 / 主标题 / 副标题 ---------------- -->
         <header class="lb-head">
@@ -636,7 +636,7 @@
           <section class="set-group" data-group="gfx">
             <button class="set-group-head" type="button" aria-expanded="false">
               <span class="set-group-name">画面</span>
-              <span class="set-group-hint">质量 材质 航迹 帧率 横屏</span>
+              <span class="set-group-hint">质量 航迹 帧率 横屏</span>
               <span class="set-caret" aria-hidden="true"></span>
             </button>
             <div class="set-group-body">
@@ -649,7 +649,7 @@
                     <option value="2">高 像素比 2.0</option>
                   </select>
                 </div>
-                <div class="set-row">
+                <div class="set-row is-hidden">
                   <label for="setMaterial">材质</label>
                   <select id="setMaterial">
                     <option value="smooth">流畅 轻量模型（低配设备）</option>
@@ -730,7 +730,7 @@
             </div>
           </section>
 
-          <p class="sheet-note">设置立即生效 并保存在本机浏览器。操作方式只在本会话有效 刷新后回到自动识别。「自动横屏」是在线保存的唯一设置项 B站云存储同步一份 本地缓存被清后可自动恢复 同步失败静默。「数据不上榜」「材质」只保存在本机 不做云同步。</p>
+          <p class="sheet-note">设置立即生效 并保存在本机浏览器。操作方式只在本会话有效 刷新后回到自动识别。「自动横屏」是在线保存的唯一设置项 B站云存储同步一份 本地缓存被清后可自动恢复 同步失败静默。「数据不上榜」只保存在本机 不做云同步。</p>
           <div class="sheet-actions">
             <button class="btn ghost" id="btnResetSettings" type="button">恢复默认</button>
           </div>
@@ -861,7 +861,7 @@
 </div>
 
 <script src="lib/three.min.js"></script>
-<script src="src/01-config.js"></script>
+<script src="src/01-config.js?v=3.8.89"></script>
 <script src="src/02-utils.js"></script>
 <script src="src/03-textures.js"></script>
 <script src="src/04-audio.js"></script>
@@ -871,12 +871,12 @@
 <script src="src/06-cockpit.js?v=3.8.79"></script>
 <script src="src/06b-mfd.js"></script>
 <script src="src/07-effects.js"></script>
-<script src="src/08-projectiles.js?v=3.8.76"></script>
-<script src="src/09-enemy.js?v=3.8.76"></script>
-<script src="src/10-player.js?v=3.8.77"></script>
+<script src="src/08-projectiles.js?v=3.8.88"></script>
+<script src="src/09-enemy.js?v=3.8.90"></script>
+<script src="src/10-player.js?v=3.8.90"></script>
 <script src="src/11-hud.js?v=3.8.66"></script>
 <script src="src/12-game.js?v=3.8.86"></script>
-<script src="src/13-lobby.js"></script>
+<script src="src/13-lobby.js?v=3.8.88"></script>
 <script src="src/14-toy.js"></script>
 <script src="src/15-touch.js?v=3.8.85"></script>
 <script src="src/16-trails.js"></script>
