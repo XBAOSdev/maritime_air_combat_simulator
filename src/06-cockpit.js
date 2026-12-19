@@ -2906,7 +2906,7 @@
         flares: 0, flareMax: CFG.player.flare.max,
         health: 1,
         energy: 1, wave: 0, kills: 0, score: 0,
-        master: false, missileWarn: false, stall: false, hullWarn: false,
+        master: false, missileWarn: false, lockWarn: false, stall: false, hullWarn: false,
         radarRange: 4200, radarDots: 1, contactCount: 0,
         /* 水平仪用的姿态角（弧度）：抬头为正、右滚为正 —— 与 11-hud.js 的
            _drawAttitude 同号，见 drawLevelIndicator 的注释。 */
@@ -4329,6 +4329,8 @@
       /* 失速灯：速度阈值与迎角阈值（气动层）任一成立 —— 与 HUD、音频告警同一口径 */
       st.stall = P.speed < P_STALL * 1.12 || !!P.aeroStall;
       st.missileWarn = !!(G && G.incomingMissiles && G.incomingMissiles.length);
+      /* 第 199 轮：联机被锁定的状态同时点亮座舱主警告和 MFD 告警带。 */
+      st.lockWarn = !!(G && G._mpBattle && G._mpBattle.state && G._mpBattle.state().locked) || !!(AC.HUD && AC.HUD._lockAlarm > 0.10);
       /* ⚠ 血量告警的**唯一真源**是 CFG.audio.hullWarnFrac（0.50）——
          音频告警与仪表灯必须同一个阈值，否则会出现"耳朵已经在响、
          灯还是黑的"（曾经的 0.3 就是这么来的）。
@@ -4336,7 +4338,7 @@
       const HULL_THR = (CFG.audio && CFG.audio.hullWarnFrac !== undefined)
         ? CFG.audio.hullWarnFrac : 0.50;
       st.hullWarn = st.health < HULL_THR;
-      st.master = st.missileWarn || st.stall || st.overheat || st.hullWarn ||
+      st.master = st.missileWarn || st.lockWarn || st.stall || st.overheat || st.hullWarn ||
         (st.agl < 220);
 
       /* ---- 雷达 contacts：航向向上（heading-up）水平坐标 ----

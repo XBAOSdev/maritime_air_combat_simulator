@@ -972,6 +972,7 @@
 
     /* 告警清单（黄块）+ CAUTION 大条 */
     var caut = [];
+    if (st.lockWarn) caut.push('LOCK WARNING');
     if (st.missileWarn) caut.push('MISSILE LAUNCH');
     if (st.stall) caut.push('STALL');
     if (st.hullWarn) caut.push('HULL DAMAGE');

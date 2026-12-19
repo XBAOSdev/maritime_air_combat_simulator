@@ -846,7 +846,7 @@
          战斗数值一概不动 —— 夜间不是另一套物理。 */
       const m = (mode === 'night' || mode === 'day')
         ? mode : (CFG.mode.current === 'night' ? 'night' : 'day');
-      const th = (theater === 'sea' || theater === 'air' || theater === 'coast' || theater === 'bay')
+      const th = (theater === 'sea' || theater === 'air' || theater === 'coast' || theater === 'bay' || theater === 'coast_hd')
         ? theater : (this.theater || 'air');
       this.mode = m;
       this.theater = th;
@@ -854,7 +854,7 @@
       /* 战区先切：它会重建岛屿（对海 = 0 座岛），之后 applyMode 再扫一遍
          新材质补光照 —— 顺序反了会给一片已经删掉的岛算光照。 */
       if (AC.World && AC.World.setTheater) {
-        AC.World.setTheater(th === 'sea' ? 'sea' : (th === 'coast' ? 'coast' : (th === 'bay' ? 'bay' : 'islands')));
+        AC.World.setTheater(th === 'sea' ? 'sea' : (th === 'coast' ? 'coast' : (th === 'bay' ? 'bay' : (th === 'coast_hd' ? 'coast_hd' : 'islands'))));
       }
       if (AC.World && AC.World.applyMode) AC.World.applyMode(m);
       /* 座舱内部是**反向**的：外面越黑，仪表越亮（见 Cockpit.applyMode） */
@@ -1497,7 +1497,9 @@
     _updateKbHints() {
       const el = this._kbX || (this._kbX = document.getElementById('kbX'));
       if (!el) return;
-      const danger = this.state === 'playing' && this.missileProximity > 0.35;
+      /* 第 199 轮：被锁定阶段就点亮 X 干扰弹提示，不再等到导弹已经逼近。联机锁定由房主快照同步进 B.locked。 */
+      const mpLocked = !!(this._mpBattle && this._mpBattle.state && this._mpBattle.state().locked);
+      const danger = this.state === 'playing' && (this.missileProximity > 0.35 || mpLocked || !!(AC.HUD && AC.HUD._lockAlarm > 0.10));
       if (danger !== this._kbXDanger) {
         this._kbXDanger = danger;
         el.classList.toggle('danger', danger);

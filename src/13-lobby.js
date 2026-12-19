@@ -133,6 +133,10 @@
          之后点榜位 / 周期切换只读内存缓存，不再碰 SDK；只有结算上报成功或手动
          「刷新榜单」才会重新拉。prefetchRanks 内部等 Toy.init()，本地环境直接返回。 */
       if (AC.Toy && AC.Toy.prefetchRanks) AC.Toy.prefetchRanks();
+      /* 第 201 轮：大厅右上角玩家资料；静默复用 Toy 已有授权，不为了显示头像而弹授权窗。 */
+      this._updateProfile();
+      if (AC.Toy && AC.Toy.onProfileChange) AC.Toy.onProfileChange(function () { if (AC.Lobby) AC.Lobby._updateProfile(); });
+      if (AC.Toy && AC.Toy.refreshProfile) { try { AC.Toy.refreshProfile().then(function () { if (AC.Lobby) AC.Lobby._updateProfile(); }, function () {}); } catch (e) {} }
       return this;
     },
 
@@ -838,6 +842,21 @@
     },
 
     /* ============================================================ 刷新 */
+    _updateProfile() {
+      const nameEl = $('lbProfileName'), img = $('lbProfileAvatar'), box = $('lbProfile');
+      if (!nameEl || !img) return;
+      let name = ''; try { name = (AC.Toy && AC.Toy.nickname && AC.Toy.nickname()) || ''; } catch (e) {}
+      name = String(name || '').trim() || '飞行员';
+      let url = ''; try { url = (AC.Toy && AC.Toy.avatar && AC.Toy.avatar()) || ''; } catch (e) {}
+      const safe = (AC.MP && AC.MP.Tags && AC.MP.Tags.safeAvatar) ? AC.MP.Tags.safeAvatar(url) : '';
+      const fallback = (AC.MP && AC.MP.Tags && AC.MP.Tags.defaultAvatar) ? AC.MP.Tags.defaultAvatar(name) : '';
+      nameEl.textContent = name; nameEl.title = name;
+      img.alt = name + ' 的头像';
+      const src = safe || fallback;
+      if (src && img.getAttribute('src') !== src) { img.onerror = function () { this.onerror = null; if (fallback && this.src !== fallback) this.src = fallback; }; img.src = src; }
+      if (box) box.setAttribute('aria-label', '当前玩家 ' + name);
+    },
+
     /* 进入大厅 / 结算后调用：更新记录与兵力编成展示 */
     refresh() {
       const best = $('recBest');

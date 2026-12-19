@@ -349,7 +349,7 @@
       if (_rs.m) for (var _rm = 0; _rm < _rs.m.length; _rm++) { _gms.push(_rs.m[_rm]); if (_ms.length < 12) _ms.push(_rs.m[_rm]); }
       if (_rs.f) for (var _rf = 0; _rf < _rs.f.length; _rf++) { var _rfa = _rs.f[_rf]; if (!Array.isArray(_rfa)) continue; var _rfc = _rfa.slice(); _rfc[5] = _rId; _gfl.push(_rfc); if (_fl.length < 140) _fl.push(_rfc); }
     }
-    if (_gbl.length || _gms.length) applyHostWeaponVisuals(_gbl.slice(0, 420), _gms.slice(0, 12));
+    applyHostWeaponVisuals(_gbl.slice(0, 420), _gms.slice(0, 12));
     if (_gfl.length) applyHostFlareVisuals(_gfl.slice(0, 180)); else if (B._ghostFlareItems && B._ghostFlareItems.length) applyHostFlareVisuals([]);
     /* 第 164 轮：威胁提示同时覆盖 AI 与玩家之间的锁定、导弹。访客上报自己的锁定目标与玩家导弹目标，房主汇总后按受害者广播。 */
     var _threatBy = {}; B._threatBy = _threatBy; _threatBy.host = { locked: false, incoming: 0 };
@@ -519,7 +519,15 @@
     if (B._ghostMissiles) return B._ghostMissiles;
     if (!AC.Projectiles || !AC.Projectiles.missiles || !AC.Projectiles.missiles[0] || !THREE) return null;
     var src = AC.Projectiles.missiles[0].mesh, grp = new THREE.Group(); B._ghostMissileMeshes = [];
-    for (var i = 0; i < 14; i++) { var m = src.clone(true); m.visible = false; m.frustumCulled = false; m.renderOrder = 19; grp.add(m); B._ghostMissileMeshes.push(m); }
+    for (var i = 0; i < 14; i++) {
+      var m = src.clone(true); m.visible = false; m.frustumCulled = false; m.renderOrder = 19;
+      /* 第 199 轮：原版导弹网格只有两米长，15Hz 同步在远处几乎看不见；
+         放大 ghost 弹体并加一个暖色发动机光点，确保友军/敌军导弹都能被看到。 */
+      m.scale.setScalar(2.0);
+      var glowMat = (AC.Projectiles.matFlareRed || AC.Projectiles.matFlareBlue);
+      if (glowMat) { var glow = new THREE.Sprite(glowMat); glow.scale.set(4.5, 4.5, 1); glow.position.z = 2.2; glow.renderOrder = 21; m.add(glow); }
+      grp.add(m); B._ghostMissileMeshes.push(m);
+    }
     grp.frustumCulled = false; AC.Game.scene.add(grp); B._ghostMissiles = grp; return grp;
   }
   function applyHostWeaponVisuals(bullets, missiles) {
@@ -539,14 +547,24 @@
     }
     var mgrp = ensureGhostMissilePool(); var mms = B._ghostMissileMeshes || [];
     if (mgrp) {
+      var _nowG = (window.performance && performance.now()) || Date.now();
       for (var j = 0; j < mms.length; j++) {
-        var mm = mms[j]; if (j >= missiles.length) { mm.visible = false; continue; }
+        var mm = mms[j]; if (j >= missiles.length) { mm.visible = false; mm._mphPrev = null; continue; }
         var q = missiles[j], dx = q[3], dy = q[4], dz = q[5], dl = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
         mm.position.set(q[0], q[1], q[2]); mm.lookAt(q[0] + dx / dl, q[1] + dy / dl, q[2] + dz / dl);
         var _mdx = _camPos ? q[0] - _camPos.x : 99, _mdy = _camPos ? q[1] - _camPos.y : 99, _mdz = _camPos ? q[2] - _camPos.z : 99;
         mm.visible = (!_camPos || (_mdx * _mdx + _mdy * _mdy + _mdz * _mdz) >= 144);
         mm.traverse(function (ch) { if (ch.isMesh) ch.visible = true; });
-        try { if (AC.Effects && AC.Effects.missileTrail) AC.Effects.missileTrail({ x: q[0], y: q[1], z: q[2] }, q[3], q[4], q[5], false); } catch (e) {}
+        var _prevM = mm._mphPrev;
+        if (mm.visible && AC.Effects && AC.Effects.missileTrail) {
+          try {
+            if (_prevM && _nowG > _prevM.t && _nowG - _prevM.t < 600) {
+              var steps = Math.min(3, Math.max(1, Math.ceil(Math.hypot(q[0] - _prevM.x, q[1] - _prevM.y, q[2] - _prevM.z) / 18)));
+              for (var _ms = 1; _ms <= steps; _ms++) { var _mf = _ms / steps; AC.Effects.missileTrail({ x: _prevM.x + (q[0] - _prevM.x) * _mf, y: _prevM.y + (q[1] - _prevM.y) * _mf, z: _prevM.z + (q[2] - _prevM.z) * _mf }, q[3], q[4], q[5], false); }
+            } else { AC.Effects.missileTrail({ x: q[0], y: q[1], z: q[2] }, q[3], q[4], q[5], false); }
+          } catch (e) {}
+        }
+        mm._mphPrev = mm.visible ? { x: q[0], y: q[1], z: q[2], t: _nowG } : null;
       }
     }
   }
@@ -1476,10 +1494,11 @@
 
   /* 给原版 Game 的钩子用：原版暂停/死亡/回大厅在联机时的行为后续再细化。 */
   function isActive() { return !!B.active; }
-  B.update = update;   // 原版 Game._mpBattle = B 时能调用此方法
+  B.update = update;
+  B.state = state;     /* 第 199 轮：原版 12-game 告警注入依赖 _mpBattle.state()；B 必须有此方法。 */   // 原版 Game._mpBattle = B 时能调用此方法
   B.onLocalDeath = onLocalDeath; B.onDeathTimer = onDeathTimer; B.onPointerLockLost = onPointerLockLost; B.onEnemyKilled = onEnemyKilled; B.onAllyKilled = onAllyKilled; B.noteAttacker = noteAttacker; B.noteGameDamage = noteGameDamage; B.noteDamageActor = noteDamageActor;
   AC.MP.Battle = {
-    isActive: isActive, state: state, startHost: startHost, startGuest: startGuest,
+    isActive: isActive, state: state, _applyHostWeaponVisuals: applyHostWeaponVisuals, _applyGhostFlares: applyHostFlareVisuals, startHost: startHost, startGuest: startGuest,
     update: update, leaveToRoom: leaveOriginalToRoom, onLocalDeath: onLocalDeath, onDeathTimer: onDeathTimer, onEndMessage: onEndMessage, onGuestLeft: onGuestLeft, onMidGuest: onMidGuest, onPointerLockLost: onPointerLockLost, maskCiwsBullets: maskCiwsBullets, isInputBlocked: isInputBlocked, onDeploySignal: onDeploySignal, onMenuKey: onMenuKey, applyGhostFlares: applyHostFlareVisuals, onEnemyKilled: onEnemyKilled, onAllyKilled: onAllyKilled, noteAttacker: noteAttacker
   };
 })(window.AC = window.AC || {});

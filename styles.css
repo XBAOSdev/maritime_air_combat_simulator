@@ -3278,3 +3278,14 @@ body:has(#mpPrivacy:not(.hidden)) #touchLayer { display: none !important; }
   .mp-privacy-foot span { font-size: 9.5px; }
   .mp-privacy-close { padding: 5px 14px; font-size: 11px; }
 }
+
+/* 第 201 轮：大厅右上角当前玩家头像与昵称（与左上版本号同一行，跟随 Toy 安全区）。 */
+.lb-profile { position: absolute; top: calc(6px + var(--ins-t)); right: calc(20px + var(--ins-r)); z-index: 2; display: flex; align-items: center; justify-content: flex-end; gap: 8px; height: 28px; max-width: min(48vw, 152px); pointer-events: none; user-select: none; }
+.lb-profile-name { display: block; min-width: 0; max-width: min(28vw, 112px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(226,233,224,.88); font-size: 12px; line-height: 1.2; letter-spacing: .03em; }
+.lb-profile-avatar { flex: 0 0 28px; width: 28px; height: 28px; border-radius: 50%; overflow: hidden; border: 1px solid rgba(210,222,212,.32); background: #18332d; box-shadow: 0 0 8px rgba(0,0,0,.35); }
+.lb-profile-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+@media (max-height: 430px) { .lb-profile { top: calc(5px + var(--ins-t)); } .lb-profile-name { font-size: 11px; max-width: min(26vw, 98px); } .lb-profile-avatar { flex-basis: 26px; width: 26px; height: 26px; } .lb-profile { height: 26px; } }
+
+/* 第 201 轮：联机房间玩家列表头像。 */
+.mpr-pavatar { flex: 0 0 24px; display: block; width: 24px; height: 24px; border-radius: 50%; object-fit: cover; border: 1px solid rgba(210,222,212,.32); background: #1f423b; }
+@media (max-height: 430px) { .mpr-pavatar { flex-basis: 22px; width: 22px; height: 22px; } }

@@ -163,6 +163,8 @@
   var _authPromise = null;
   var _authProbed = false;    // 静默复用探测只做一次（无手势路径）
   var _profile = null;
+  var _profileListeners = [];
+  function notifyProfile() { for (var pi = 0; pi < _profileListeners.length; pi++) { try { _profileListeners[pi]({ nickname: nickname(), avatar: avatar(), userKey: userKey() }); } catch (e) {} } }
   var _bestSent = {};         // board -> 本会话已知提交成功/基线的最高值
   var _base = {};             // board -> 累计榜的在线基线（null = 未知）
   var _lastReqAt = {};        // board -> 上次请求时间戳（按榜位节流）
@@ -399,6 +401,7 @@
         if (p && (p.nickname || p.toyOpenId)) {
           _authState = 'ok';
           _profile = p;
+          notifyProfile();
           return true;
         }
         _authState = 'denied';
@@ -429,6 +432,7 @@
         if (p && (p.nickname || p.toyOpenId)) {
           _authState = 'ok';
           _profile = p;
+          notifyProfile();
           return true;
         }
         return false;
@@ -902,6 +906,9 @@
     return '第 ' + mine.rank + ' 名 ' + fmt(mine.score);
   }
 
+  function profile() { return { nickname: nickname(), avatar: avatar(), userKey: userKey(), authed: _authState === 'ok' }; }
+  function onProfileChange(fn) { if (typeof fn === 'function' && _profileListeners.indexOf(fn) < 0) _profileListeners.push(fn); }
+  function refreshProfile() { return init().then(function () { return reuseAuth(); }).then(function (ok) { if (ok) notifyProfile(); return ok; }, function () { return false; }); }
   function nickname() { return (_profile && _profile.nickname) || ''; }
   function avatar() { return (_profile && _profile.avatar) || ''; }
   function userKey() { return _profile && (_profile.toyOpenId || _profile.openId || _profile.uid || _profile.mid || '') || ''; }
@@ -919,6 +926,10 @@
     nickname: nickname,
     avatar: avatar,
     userKey: userKey,
+    profile: profile,
+    onProfileChange: onProfileChange,
+    refreshProfile: refreshProfile,
+    _notifyProfile: notifyProfile,
     containerState: function () { return _containerState; },
     /* 容器安全区（CSS px）。Web 端 / 旧客户端恒为全 0，按普通浏览器布局即可。 */
     safeArea: safeArea,

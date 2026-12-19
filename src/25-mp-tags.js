@@ -77,6 +77,9 @@
     return false;
   }
 
+  /* 第 200 轮：修远端头像闪烁。旧实现把被座舱遮挡/暂时出屏的目标直接 removeChild，
+     下一帧可见又重新创建 img；被打断后每次重建都要重新解码头像，肉眼就是闪。
+     现在复用 DOM，只用 display 隐藏；短暂遮挡/出屏给 160ms 宽限，只有真正离开房间才移除。 */
   function update(dt) {
     if (!AC.Game || !AC.Game.camera) { clear(); return; }
     var B = AC.MP.Battle;
@@ -86,31 +89,47 @@
     var r = ensureRoot(); r.style.display = 'block';
     var cam = AC.Game.camera, w = window.innerWidth, h = window.innerHeight;
     if (!_v) _v = new THREE.Vector3();
-    var seen = {};
+    var nowP = (window.performance && performance.now()) || Date.now();
+    var inRoom = {}, seen = {};
     for (var i = 0; i < S.room.players.length; i++) {
-      var p = S.room.players[i]; if (!p || p.id === S.selfId) continue;
+      var p = S.room.players[i]; if (!p || !p.id) continue;
+      inRoom[p.id] = 1; if (p.id === S.selfId) continue;
       var a = bs.proxies[p.id];
-      if (!a || !a.mesh || a.mesh.visible === false || a.alive === false) continue;
-      var pos = a.mesh.position;
-      var dist = cam.position.distanceTo(pos);
-      if (dist < 2 || dist > 4500) continue;
-      if (blockedByOwnModel(pos)) continue;
-      _v.copy(pos); _v.y += 6; _v.project(cam);
-      if (_v.z > 1 || _v.z < -1) continue;
-      var x = (_v.x * 0.5 + 0.5) * w, y = (1 - (_v.y * 0.5 + 0.5)) * h;
-      if (x < -80 || x > w + 80 || y < -20 || y > h + 120) continue;
-      var size = Math.max(22, Math.min(44, 22000 / Math.max(120, dist)));
-      var fade = Math.max(0.34, Math.min(0.80, 0.86 - dist / 7000));
-      var name = (bs.names && bs.names[p.id]) || p.name || '飞行员';
-      var av = safeAvatar((bs.avatars && bs.avatars[p.id]) || '') || defaultAvatar(name);
       var el = els[p.id];
+      var visible = !!(a && a.mesh && a.mesh.visible !== false && a.alive !== false);
+      var x = 0, y = 0, size = 0, fade = 0, name = '', av = '';
+      if (visible) {
+        var pos = a.mesh.position;
+        var dist = cam.position.distanceTo(pos);
+        if (dist < 2 || dist > 4500) visible = false;
+        if (visible && blockedByOwnModel(pos)) visible = false;
+        if (visible) {
+          _v.copy(pos); _v.y += 6; _v.project(cam);
+          if (_v.z > 1 || _v.z < -1) visible = false;
+          x = (_v.x * 0.5 + 0.5) * w; y = (1 - (_v.y * 0.5 + 0.5)) * h;
+          if (x < -80 || x > w + 80 || y < -20 || y > h + 120) visible = false;
+        }
+        if (visible) {
+          size = Math.max(22, Math.min(44, 22000 / Math.max(120, dist)));
+          fade = Math.max(0.34, Math.min(0.80, 0.86 - dist / 7000));
+          name = (bs.names && bs.names[p.id]) || p.name || '飞行员';
+          av = safeAvatar((bs.avatars && bs.avatars[p.id]) || '') || defaultAvatar(name);
+        }
+      }
       if (!el) {
+        if (!visible) continue;
         el = document.createElement('div'); el.className = 'mp-tag';
         var img = document.createElement('img'); img.alt = ''; img.draggable = false; el.appendChild(img);
-        r.appendChild(el); els[p.id] = el; el._mpAvatar = '';
+        r.appendChild(el); els[p.id] = el; el._mpAvatar = ''; el._mpLastVis = 0;
+      }
+      if (!visible) {
+        var recent = el._mpLastVis && (nowP - el._mpLastVis) < 160;
+        if (recent) { seen[p.id] = 1; }
+        else if (el.style.display !== 'none') { el.style.display = 'none'; el._mpLastVis = 0; }
+        continue;
       }
       var img2 = el.firstChild;
-      if (el._mpAvatar !== av) { img2.src = av; el._mpAvatar = av; }
+      if (el._mpAvatar !== av) { img2.onerror = function () { this.onerror = null; var fallback = defaultAvatar(name); if (this.src !== fallback) this.src = fallback; }; img2.src = av; el._mpAvatar = av; }
       el.title = name;
       el.style.left = x.toFixed(1) + 'px';
       el.style.top = (y - size - 8).toFixed(1) + 'px';
@@ -118,13 +137,14 @@
       el.style.height = size.toFixed(1) + 'px';
       el.style.opacity = fade.toFixed(2);
       el.style.display = 'block';
+      el._mpLastVis = nowP;
       seen[p.id] = 1;
     }
-    for (var id in els) if (Object.prototype.hasOwnProperty.call(els, id) && !seen[id]) {
+    for (var id in els) if (Object.prototype.hasOwnProperty.call(els, id) && !inRoom[id]) {
       var old = els[id]; if (old && old.parentNode) old.parentNode.removeChild(old); delete els[id];
     }
   }
 
   AC.MP = AC.MP || {};
-  AC.MP.Tags = { update: update, clear: clear, defaultAvatar: defaultAvatar };
+  AC.MP.Tags = { update: update, clear: clear, defaultAvatar: defaultAvatar, safeAvatar: safeAvatar };
 })(window.AC = window.AC || {});

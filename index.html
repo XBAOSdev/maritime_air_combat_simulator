@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>XBAOS海上空战模拟</title>
-<link rel="stylesheet" href="styles.css?v=3.9.03">
+<link rel="stylesheet" href="styles.css?v=3.9.06">
 <!-- B站 Toy JS SDK：只在 B站 /toy/<slug>/ 页面里由平台真正可用。
      【第 52 轮】改成**按环境条件注入**：
        本地（file:// / localhost / 127.0.0.1 / ?local=1 / localStorage.ac3d_local=1）
@@ -90,7 +90,11 @@
 
         <!-- 版本号与日期：语义化版本 vMAJOR.MINOR.PATCH_YYYY-MM-DD，钉在面板左上角。
              改版必须同步这里（规则见项目 MEMORY.md「版本号」一节）。 -->
-        <span class="lb-ver lb-ver-corner" id="lbVer">v3.9.03_2026-12-19</span>
+        <span class="lb-ver lb-ver-corner" id="lbVer">v3.9.07_2026-12-19</span>
+        <div class="lb-profile" id="lbProfile" aria-label="当前玩家">
+          <span class="lb-profile-name" id="lbProfileName" title="飞行员">飞行员</span>
+          <span class="lb-profile-avatar"><img id="lbProfileAvatar" alt="" draggable="false"></span>
+        </div>
 
         <!-- ---------------- 顶部正中：品牌 / 主标题 / 副标题 ---------------- -->
         <header class="lb-head">
@@ -327,9 +331,13 @@
                 <img src="assets/img/bay.jpg" alt="新月湾地图预览" draggable="false">
                 <div class="mpr-mapmeta"><strong>新月湾<span class="mpr-map-tag">Blender高清地图</span></strong><span>月牙形海湾、陆上航空基地与东部海上锚地，两阵营各设补给圈</span></div>
               </button>
+              <button class="mpr-mapcard" type="button" data-map="coast_hd" aria-pressed="false">
+                <img src="assets/img/mp-coast-hd.jpg" alt="海岸线 Blender 重建版预览" draggable="false">
+                <div class="mpr-mapmeta"><strong>海岸线<span class="mpr-map-tag">Blender 高清模型</span></strong><span>低岸线、滨海城镇与集装箱港，Blender 重建高清场景</span></div>
+              </button>
               <button class="mpr-mapcard" type="button" data-map="coast" aria-pressed="false">
-                <img src="assets/img/mp-coast.jpg" alt="海岸线地图预览" draggable="false">
-                <div class="mpr-mapmeta"><strong>海岸线</strong><span>海岸丘陵与开阔海面，两阵营出生点各设补给圈</span></div>
+                <img src="assets/img/mp-coast.jpg" alt="海岸线（旧版）地图预览" draggable="false">
+                <div class="mpr-mapmeta"><strong>海岸线（旧版）</strong><span>原程序化海岸丘陵与开阔海面，两阵营出生点各设补给圈</span></div>
               </button>
               <div class="mpr-period" role="group" aria-label="联机时段">
                 <button class="mpr-period-btn on" id="mprDay" type="button" data-mpperiod="day">日间</button>
@@ -362,13 +370,13 @@
       <div class="mp-privacy-card" role="document">
         <header class="mp-privacy-head">
           <h2 id="mpPrivacyTitle">联机隐私政策与风险告知</h2>
-          <div class="mp-privacy-meta">生效日期：2026 年 12 月 19 日　版本：v3.9.03　发布者：XBAOS　B 站 UID：1479024923　官网：www.xbaos.com.cn</div>
+          <div class="mp-privacy-meta">生效日期：2026 年 12 月 19 日　版本：v3.9.04　发布者：XBAOS　B 站 UID：1479024923　官网：www.xbaos.com.cn</div>
         </header>
         <div class="mp-privacy-body" id="mpPrivacyBody" tabindex="0">
           <p class="mp-privacy-lead">本告知适用于本游戏联机大厅及通过邀请码、二维码建立的联机功能（以下称“本功能”）。本功能由 B 站 UP 主 XBAOS（B 站 UID：1479024923，个人官网：www.xbaos.com.cn，以下称“我们”）提供。请在开始联机前完整阅读本告知，特别是加粗列出的第三方服务与风险内容。</p>
           <h3>一、我们处理哪些信息及用途</h3>
           <p>为实现点对点联机，我们需要在设备本地生成并交换以下连接信息：<strong>IP 地址、端口、网络候选地址、NAT 映射信息、ICE 用户名与临时凭证、DTLS 握手指纹，以及邀请码和应答码原文</strong>。这些信息用于建立、验证和断开联机连接，其中可能包含你的局域网地址和公网 IP 地址。</p>
-          <p>联机过程中，你的<strong>平台昵称或游戏昵称、玩家编号、阵营、比分、战绩、时长、机位与对局状态</strong>等游戏信息会被房主及同一房间的其他玩家看到，并由房主设备用于对局同步和结算。本功能不要求你提供真实姓名、手机号、邮箱、通讯录、精确位置、支付信息或 B 站账号密码。</p>
+          <p>联机过程中，你的<strong>平台昵称或游戏昵称、平台头像（头像图片 URL）、玩家编号、阵营、比分、战绩、时长、机位与对局状态</strong>等游戏信息会被房主及同一房间的其他玩家看到，并由房主设备用于对局同步和结算。平台头像 URL 会经点对点连接发送给同房间玩家，对方设备再向该头像 URL 所属的平台或图片服务请求加载图片；我们不保存头像图片。本功能不要求你提供真实姓名、手机号、邮箱、通讯录、精确位置、支付信息或 B 站账号密码。</p>
           <p>复制按钮仅在你点击时把邀请码或应答码写入本机系统剪贴板，本功能不会主动读取剪贴板内容。只有在你主动点击“打开摄像头扫码”时，本功能才会请求摄像头权限；画面仅在本机用于识别二维码，本游戏代码不上传、不保存摄像头画面。</p>
           <p><strong>本功能未设置自己的联机配对服务器、账号数据库或 TURN 中转服务器，不主动向我们的服务器上传或保存联机记录；本功能未接入第三方广告、统计分析或数据交易服务。</strong></p>
           <h3>二、我们使用的第三方服务及数据接收方</h3>
@@ -910,29 +918,29 @@
 <script src="src/02-utils.js"></script>
 <script src="src/03-textures.js"></script>
 <script src="src/04-audio.js"></script>
-<script src="src/05-world.js?v=3.8.76"></script>
-<script src="src/05b-map-registry.js?v=3.8.74"></script>
+<script src="src/05-world.js?v=3.9.07"></script>
+<script src="src/05b-map-registry.js?v=3.9.07"></script>
 <script src="src/05c-map-assets.js?v=3.8.74"></script>
-<script src="src/06-cockpit.js?v=3.8.79"></script>
-<script src="src/06b-mfd.js"></script>
+<script src="src/06-cockpit.js?v=3.9.05"></script>
+<script src="src/06b-mfd.js?v=3.9.05"></script>
 <script src="src/07-effects.js"></script>
 <script src="src/08-projectiles.js?v=3.8.88"></script>
 <script src="src/09-enemy.js?v=3.8.90"></script>
 <script src="src/10-player.js?v=3.8.90"></script>
-<script src="src/11-hud.js?v=3.8.66"></script>
-<script src="src/12-game.js?v=3.8.86"></script>
-<script src="src/13-lobby.js?v=3.8.88"></script>
-<script src="src/14-toy.js"></script>
-<script src="src/15-touch.js?v=3.8.91"></script>
+<script src="src/11-hud.js?v=3.9.05"></script>
+<script src="src/12-game.js?v=3.9.07"></script>
+<script src="src/13-lobby.js?v=3.9.06"></script>
+<script src="src/14-toy.js?v=3.9.06"></script>
+<script src="src/15-touch.js?v=3.9.05"></script>
 <script src="src/16-trails.js"></script>
 <script src="src/17-devtools.js"></script>
 <script src="src/18-sea.js"></script>
 <script src="src/19-display.js"></script>
-    <script src="src/20-lantest.js?v=3.9.03"></script>
-    <script src="src/21-mp-room.js?v=3.9.03"></script>
-<script src="src/22-mp-qr.js?v=3.9.03"></script>
-    <script src="src/24-mp-battle.js?v=3.8.92"></script>
-    <script src="src/25-mp-tags.js?v=3.8.39"></script>
+    <script src="src/20-lantest.js?v=3.9.04"></script>
+    <script src="src/21-mp-room.js?v=3.9.06"></script>
+<script src="src/22-mp-qr.js?v=3.9.04"></script>
+    <script src="src/24-mp-battle.js?v=3.9.05"></script>
+    <script src="src/25-mp-tags.js?v=3.9.06"></script>
 <script src="src/26-mp-feed.js?v=3.8.86"></script>
 
 <script>

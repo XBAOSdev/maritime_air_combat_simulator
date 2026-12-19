@@ -1299,6 +1299,9 @@
         const p = U.clamp01(e.missileLock / need);
         if (p > 0.10) { count++; if (p > best) best = p; }
       }
+      /* 第 199 轮：联机玩家之间的锁定也接入原版锁定告警，供 HUD 四角括号与 RWR 告警音使用。 */
+      var _mpLockB = AC.Game && AC.Game._mpBattle;
+      if (_mpLockB && _mpLockB.state) { var _mpLockS = _mpLockB.state(); if (_mpLockS && _mpLockS.locked && _mpLockS.alive !== false) { best = Math.max(best, 1); count = Math.max(count, 1); } }
       this._lockAlarm = best;
 
       if (best <= 0.10) return;

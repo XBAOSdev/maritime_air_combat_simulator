@@ -754,7 +754,8 @@
       this._cue('tcMissile', 'cue-empty', mslEmpty);
 
       /* ---- 干扰弹：导弹逼近红闪（最紧急的键，给最强提示） ---- */
-      this._cue('tcFlare', 'cue-danger', (G.missileProximity || 0) > 0.35);
+      var _flareDanger = (G.missileProximity || 0) > 0.35 || !!(G._mpBattle && G._mpBattle.state && G._mpBattle.state().locked) || !!(AC.HUD && AC.HUD._lockAlarm > 0.10);
+      this._cue('tcFlare', 'cue-danger', _flareDanger);
       this._cue('tcFlare', 'cue-empty', (P.flareCount || 0) <= 0);
 
       /* ---- 加力：能量不足或锁定中 → 灰化 ---- */

@@ -28,7 +28,7 @@
   var STUN_URLS = [
     'stun:stun.chat.bilibili.com:3478'
   ];
-  var INVITE_HINT = '点对点直连没有统一房间号，每位好友都需单独生成一份邀请码';
+  var INVITE_HINT = '点对点直连没有统一房间号，每位好友都需单独生成一份邀请码。请只把邀请码发给信任的个人或组织，请勿将邀请码暴露到任何公开领域。';
 
   var S = null;
   var els = null;
@@ -56,6 +56,31 @@
     return n || '飞行员';
   }
 
+  function safeAvatarUrl(u) { u = String(u || '').trim(); if (!u) return ''; if (AC.MP && AC.MP.Tags && AC.MP.Tags.safeAvatar) return AC.MP.Tags.safeAvatar(u); return (/^https?:\/\//i.test(u) || /^data:image\//i.test(u)) ? u : ''; }
+  function defaultAvatarUrl(name) { try { if (AC.MP && AC.MP.Tags && AC.MP.Tags.defaultAvatar) return AC.MP.Tags.defaultAvatar(name || '飞行员'); } catch (e) {} return ''; }
+  function myAvatar() { try { return safeAvatarUrl((AC.Toy && AC.Toy.avatar && AC.Toy.avatar()) || ''); } catch (e) { return ''; } }
+  /* 第 201 轮：Toy 的昵称/头像可能在建房、连接建立之后才由授权回调返回；补发身份，不再永远停在飞行员。 */
+  function syncSelfProfile() {
+    if (!S || !S.open) return;
+    if (S.role === 'host') {
+      var hp = null; for (var i = 0; i < S.room.players.length; i++) if (S.room.players[i].id === 'host') { hp = S.room.players[i]; break; }
+      if (!hp) return;
+      var changed = false, nm = makeUniqueName(myName(), 'host'), av = myAvatar();
+      if (hp.name !== nm) { hp.name = nm; changed = true; }
+      if ((hp.avatar || '') !== av) { hp.avatar = av; changed = true; }
+      if (changed) { S.room.rev++; broadcastRoom(); renderRoom(); }
+    } else if (S.joined && S.hostLink) {
+      sendCtrl(S.hostLink, { t: 'profile', name: myName(), avatar: myAvatar() });
+    }
+  }
+  function primeProfile() {
+    try {
+      if (AC.Toy && AC.Toy.requestAuth) {
+        var pr = AC.Toy.requestAuth(false);
+        if (pr && pr.then) pr.then(function () { syncSelfProfile(); }, function () {});
+      }
+    } catch (e) {}
+  }
   function toast(text) {
     if (!els || !els.toast) return;
     els.toast.textContent = text || '';
@@ -207,6 +232,7 @@
         var row = document.createElement('div');
         row.className = 'mpr-player' + (p.role === 'host' ? ' is-host' : '') + (p.id === S.selfId ? ' is-self' : '');
         var no = document.createElement('span'); no.className = 'mpr-pno'; no.textContent = String(idx + 1);
+        var pAv = document.createElement('img'); pAv.className = 'mpr-pavatar'; pAv.alt = ''; pAv.draggable = false; var _pDef = defaultAvatarUrl(p.name); pAv.src = safeAvatarUrl(p.avatar || '') || _pDef; pAv.onerror = function () { this.onerror = null; if (_pDef && this.src !== _pDef) this.src = _pDef; };
         var nm = document.createElement('span'); nm.className = 'mpr-pname'; nm.textContent = p.name; nm.title = p.name;
         var badge = document.createElement('span'); badge.className = 'mpr-pbadge'; badge.textContent = p.role === 'host' ? '房主' : '访客';
         var sel = document.createElement('select'); sel.className = 'mpr-faction'; sel.setAttribute('aria-label', p.name + ' 的阵营');
@@ -220,7 +246,7 @@
           if (host) hostSetFaction(p.id, f);
           else if (p.id === S.selfId && S.hostLink) sendCtrl(S.hostLink, { t: 'faction', faction: f });
         });
-        row.appendChild(no); row.appendChild(nm); row.appendChild(badge); row.appendChild(sel);
+        row.appendChild(no); row.appendChild(pAv); row.appendChild(nm); row.appendChild(badge); row.appendChild(sel);
         if (host && p.role !== 'host') {
           var kick = document.createElement('button');
           kick.type = 'button'; kick.className = 'mpr-kick'; kick.textContent = '移出';
@@ -282,10 +308,10 @@
       }
     }
   }
-  function makeUniqueName(base) {
+  function makeUniqueName(base, exceptPid) {
     base = String(base || '').trim().slice(0, 32) || '飞行员';
     var names = {};
-    for (var i = 0; i < S.room.players.length; i++) names[S.room.players[i].name] = true;
+    for (var i = 0; i < S.room.players.length; i++) { if (exceptPid && S.room.players[i].id === exceptPid) continue; names[S.room.players[i].name] = true; }
     if (!names[base]) return base;
     for (var n = 2; n < 100; n++) { var c = base + '（' + n + '）'; if (!names[c]) return c; }
     return base + '（' + (S.room.players.length + 1) + '）';
@@ -300,6 +326,16 @@
       return;
     }
   if (msg.t === 'faction') { hostSetFaction(p.pid, msg.faction === 'B' ? 'B' : 'A'); return; }
+  if (msg.t === 'profile') {
+    if (!S || S.role !== 'host' || !p.joined) return;
+    var entry = null; for (var _pi = 0; _pi < S.room.players.length; _pi++) if (S.room.players[_pi].id === p.pid) { entry = S.room.players[_pi]; break; }
+    if (!entry) return;
+    var _changed = false, _nm = String(msg.name || '').trim().slice(0, 32);
+    if (_nm) { _nm = makeUniqueName(_nm, p.pid); if (entry.name !== _nm) { entry.name = _nm; p.name = _nm; _changed = true; } }
+    var _av = safeAvatarUrl(msg.avatar || ''); if ((entry.avatar || '') !== _av) { entry.avatar = _av; p.avatar = _av; _changed = true; }
+    if (_changed) { S.room.rev++; broadcastRoom(); renderRoom(); }
+    return;
+  }
   if (msg.t === 'mp-mid-team') {
     if (S.matchActive && S.midInvite) {
       var mf = msg.faction === 'B' ? 'B' : 'A';
@@ -340,10 +376,11 @@
     p.joined = true;
     if (p.timer) { clearTimeout(p.timer); p.timer = null; }
     p.name = makeUniqueName(msg.name || '飞行员');
+    p.avatar = safeAvatarUrl(msg.avatar || '');
     var pid = p.pid;
     S.links[pid] = p;
     S.pending = null;
-    S.room.players.push({ id: pid, name: p.name, role: 'guest', faction: 'A' });
+    S.room.players.push({ id: pid, name: p.name, avatar: p.avatar || '', role: 'guest', faction: 'A' });
     S.room.rev++;
     /* 先给新访客一份带 you 的完整快照，再给原有访客广播不含新人的旧列表？不，大家都要完整列表。 */
     sendRoomTo(p, pid);
@@ -478,7 +515,7 @@
     if (!p.ctrl || !p.fast) return;
     if (p.ctrl.readyState !== 'open' || p.fast.readyState !== 'open') return;
     p.helloDone = true;
-    sendCtrl(p, { t: 'hello', name: myName(), proto: 1 });
+    sendCtrl(p, { t: 'hello', name: myName(), avatar: myAvatar(), proto: 1 });
   }
   function guestOnCtrl(p, ev) {
     if (!S || p.closed) return;
@@ -736,7 +773,7 @@
         b.innerHTML = '<div class="mpm-wait"><span class="mpm-spin"></span><span>正在生成邀请码（收集连接候选，通常几秒）…</span></div>';
       } else if (m.step === 'invite-ready') {
         els.modalStep.textContent = '第 1 步 / 共 2 步';
-        b.innerHTML = '<div class="mpm-split"><div class="mpm-left"><p class="mpm-lead">复制或扫码，任选其一</p><p class="mpm-guide"><b>复制</b> 发给好友；或让好友扫右侧码。<br>好友扫完，点「好友已扫码，下一步」。</p>' +
+        b.innerHTML = '<div class="mpm-split"><div class="mpm-left"><p class="mpm-lead">复制或扫码，任选其一</p><p class="mpm-guide">复制下方的邀请码并发给你的好友，或者让好友扫描右侧的二维码，任选其一即可，二者等效。<br>邀请码将用于建立你和你的好友之间的点对点连接。请勿将你的邀请码发送给任何不受信任的个人或组织。请勿将你的邀请码暴露到任何公开领域。</p>' +
           '<textarea class="mpm-code" id="mpmCode" readonly spellcheck="false" autocomplete="off"></textarea>' +
           '<p class="mpm-hint">' + INVITE_HINT + ' 也可以让对方直接扫描右侧二维码。</p>' +
           '<div class="mpm-actions"><button class="btn primary mpm-primary" id="mpmCopy" type="button">复制邀请码</button><button class="btn mpm-secondary" id="mpmNext" type="button">好友已扫码，下一步</button></div></div>' +
@@ -754,7 +791,7 @@
         bindQrSender((S.pending && S.pending.offer) || '');
       } else if (m.step === 'invite-answer') {
         els.modalStep.textContent = '第 2 步 / 共 2 步';
-        b.innerHTML = '<div class="mpm-split"><div class="mpm-left"><p class="mpm-lead">粘贴或扫码，任选其一</p><p class="mpm-guide"><b>粘贴</b> 好友发回的应答码。<br><b>扫码</b> 扫好友屏幕上的应答码。</p>' +
+        b.innerHTML = '<div class="mpm-split"><div class="mpm-left"><p class="mpm-lead">粘贴或扫码，任选其一</p><p class="mpm-guide">粘贴好友发回的应答码，或者点击右侧按钮打开摄像头扫描好友屏幕上的应答二维码，任选其一即可，二者等效。<br>应答码将用于建立你和你的好友之间的点对点连接。请勿使用来自任何不受信任的个人或组织的应答码。请勿将应答码暴露到任何公开领域。</p>' +
           '<textarea class="mpm-code" id="mpmCodeInput" spellcheck="false" autocomplete="off" placeholder="好友发回的应答码粘贴到这里"></textarea>' +
           '<div class="mpm-actions"><button class="btn primary mpm-primary" id="mpmConnect" type="button">完成连接</button>' +
           '<button class="mpm-link" id="mpmRegen" type="button">重新生成邀请码</button></div></div>' +
@@ -776,7 +813,7 @@
       els.modalTitle.textContent = '加入房间';
       if (m.step === 'join-input') {
         els.modalStep.textContent = '第 1 步 / 共 2 步';
-        b.innerHTML = '<div class="mpm-split"><div class="mpm-left"><p class="mpm-lead">粘贴或扫码，任选其一</p><p class="mpm-guide"><b>粘贴</b> 房主发来的邀请码；或扫右侧码。<br>扫齐后自动生成应答码。</p>' +
+        b.innerHTML = '<div class="mpm-split"><div class="mpm-left"><p class="mpm-lead">粘贴或扫码，任选其一</p><p class="mpm-guide">粘贴房主发来的邀请码，或者点击右侧按钮打开摄像头扫描房主屏幕上的邀请二维码，任选其一即可，二者等效。<br>邀请码将用于建立你和你的好友之间的点对点连接。请勿使用来自任何不受信任的个人或组织的邀请码。请勿将邀请码暴露到任何公开领域。</p>' +
           '<textarea class="mpm-code" id="mpmCodeInput" spellcheck="false" autocomplete="off" placeholder="房主发来的邀请码粘贴到这里"></textarea>' +
           '<div class="mpm-actions"><button class="btn primary mpm-primary" id="mpmGen" type="button">生成应答码</button></div></div>' +
           '<aside class="mpm-qr mpm-qr-scan"><div class="mpm-qr-title">扫房主屏幕的邀请码</div><div class="mpm-scan-stage"><video id="mpmScanVideo" class="mpm-scan-video" muted playsinline></video><div class="mpm-scan-tip hidden" id="mpmScanTip">请稳住别手抖</div></div><div class="mpm-qr-status" id="mpmQrStatus">点击下方按钮打开摄像头，对准房主屏幕上的邀请二维码</div><div class="mpm-scan-progress"><div class="mpm-scan-dots" id="mpmScanDots"></div><div class="mpm-scan-count" id="mpmScanCount">等待第 1 张二维码…</div></div><button class="btn mpm-scan-btn" id="mpmScanBtn" type="button">打开摄像头扫码</button></aside></div>';
@@ -788,7 +825,7 @@
         b.innerHTML = '<div class="mpm-wait"><span class="mpm-spin"></span><span>正在生成应答码（收集连接候选，通常几秒）…</span></div>';
       } else if (m.step === 'join-answer') {
         els.modalStep.textContent = '第 2 步 / 共 2 步';
-        b.innerHTML = '<div class="mpm-split"><div class="mpm-left"><p class="mpm-lead">复制或让房主扫码，任选其一</p><p class="mpm-guide"><b>复制</b> 发给房主；或让房主扫右侧码。<br>房主扫完会自动进入房间，无需再点按钮。</p>' +
+        b.innerHTML = '<div class="mpm-split"><div class="mpm-left"><p class="mpm-lead">复制或让房主扫码，任选其一</p><p class="mpm-guide">复制下方的应答码并发给房主，或者让房主扫描右侧的二维码，任选其一即可，二者等效。<br>应答码将用于建立你和你的好友之间的点对点连接。请勿将你的应答码发送给任何不受信任的个人或组织。请勿将你的应答码暴露到任何公开领域。</p>' +
           '<textarea class="mpm-code" id="mpmCode" readonly spellcheck="false" autocomplete="off"></textarea>' +
           '<div class="mpm-actions"><button class="btn primary mpm-primary" id="mpmCopy" type="button">复制应答码</button>' +
           (m.copyFailed ? '<button class="mpm-link" id="mpmNext" type="button">我已复制，下一步</button>' : '') + '</div>' +
@@ -889,7 +926,8 @@
     AC.Audio && AC.Audio.uiClick && AC.Audio.uiClick();
     if (S) leaveRoom();
     S = newState('host'); S.open = true;
-    S.room.players = [{ id: 'host', name: myName(), role: 'host', faction: 'A' }];
+    S.room.players = [{ id: 'host', name: myName(), avatar: myAvatar(), role: 'host', faction: 'A' }];
+    primeProfile();
     S.selfId = 'host';
     if (els.room) els.room.classList.remove('hidden');
     renderRoom();
@@ -901,6 +939,7 @@
     AC.Audio && AC.Audio.uiClick && AC.Audio.uiClick();
     if (S) leaveRoom();
     S = newState('guest'); S.open = true;
+    primeProfile();
     if (els.room) els.room.classList.remove('hidden');
     renderRoom();
     openJoinModal();
@@ -959,6 +998,7 @@
   function init() {
     if (wired) return;
     wired = true;
+    if (AC.Toy && AC.Toy.onProfileChange) AC.Toy.onProfileChange(syncSelfProfile);
     els = getEls();
     if (!els.room) return;
     var bCreate = $('mpCreateRoom'), bJoin = $('mpJoinRoom'), bBack = $('ltBackHome');
