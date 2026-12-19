@@ -60,6 +60,8 @@
     mode: 'auto',          // auto | kbm | touch（设置覆盖，不持久化）
     _coarse: false,
     active: false,
+    _gameVisible: false,   // 游戏层当前是否要求显示触控（仅 playing）；弹窗可临时覆盖为隐藏
+    _overlayBlocked: false,
     _layout: 'ergo',       // 触控布局：ergo 人体工学 / classic 经典（settings.touchLayout）
     _lh: false,            // 镜像操控（settings.leftHanded）
     _cueT: 0,              // 灯语节流计时器（秒）
@@ -103,12 +105,26 @@
     _updateActive() {
       this.active = this.mode === 'touch' ||
         (this.mode === 'auto' && this._coarse);
-      var layer = $('touchLayer');
-      if (layer && !this.active) layer.classList.add('hidden');
       /* 大厅底部的键鼠提示（点击画面锁定鼠标 / Esc / I 反转）在触屏上没有意义 */
       var hint = document.querySelector('.lb-hint');
       if (hint) hint.classList.toggle('hidden', this.active);
+      this._syncLayer();
     },
+
+    /* 第 191 轮：弹窗/菜单/设置抽屉可见时临时隐藏整个触控层，关闭后恢复。 */
+    _syncLayer() {
+      var layer = $('touchLayer'); if (!layer) return;
+      var ids = ['mpMatchMenu', 'mpModal', 'mpConfirm', 'mpResult', 'mpDisconnectPage', 'mpMidTeam', 'mpDeploy', 'mpLoading', 'sheetLayer', 'pause', 'rotateOverlay', 'mpRespawn'];
+      var blocked = false;
+      for (var i = 0; i < ids.length; i++) {
+        var el = document.getElementById(ids[i]); if (!el) continue;
+        if (!el.classList.contains('hidden') && getComputedStyle(el).display !== 'none') { blocked = true; break; }
+      }
+      this._overlayBlocked = blocked;
+      var show = !blocked && this.active && this._gameVisible;
+      layer.classList.toggle('hidden', !show);
+    },
+    syncOverlay() { this._syncLayer(); },
 
     isActive() { return this.active; },
 
@@ -677,8 +693,8 @@
 
     /* 游戏状态切换时由 12-game.js 调用：只在 playing 显示触控层 */
     setGameVisible(v) {
-      var layer = $('touchLayer');
-      if (layer) layer.classList.toggle('hidden', !(v && this.active));
+      this._gameVisible = !!v;
+      this._syncLayer();
       if (v) {
         this.syncThrottle();           // 进战斗：滑条对齐真实油门（非满格）
         this._applyRotateOverlay();    // 进入战斗：立刻判定是否需要横屏遮罩
@@ -701,6 +717,7 @@
          Game.missileProximity           导弹逼近（与键鼠端 X 键同一阈值 0.35）
          Player.energy / burnerLockout   加力可用性 */
     updateCues(dt) {
+      this._syncLayer();
       if (!this.active) return;
       var layer = $('touchLayer');
       if (!layer || layer.classList.contains('hidden')) return;

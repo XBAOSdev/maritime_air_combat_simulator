@@ -3068,3 +3068,14 @@ body.mp-deploy-on #kbHints, body.mp-deploy-on #touchLayer, body.mp-deploy-on #tc
 .mp-feed .feed-verb { margin: 0 4px; color: rgba(232,214,170,.9); font-size: .92em; }
 .mp-feed .feed-plus { color: rgba(232,214,170,.85); }
 @media (max-width: 760px), (pointer: coarse) { .mp-feed { max-width: min(38vw, 230px); } .mp-feed-row { line-height: 1.35; } }
+
+/* 第 191 轮：任何覆盖弹窗/菜单/抽屉出现时隐藏触控层（JS _syncLayer 的即时 CSS 兜底）。 */
+body:has(#mpMatchMenu:not(.hidden)) #touchLayer,
+body:has(#mpModal:not(.hidden)) #touchLayer,
+body:has(#mpConfirm:not(.hidden)) #touchLayer,
+body:has(#mpResult:not(.hidden)) #touchLayer,
+body:has(#mpDisconnectPage:not(.hidden)) #touchLayer,
+body:has(#mpMidTeam:not(.hidden)) #touchLayer,
+body:has(#sheetLayer:not(.hidden)) #touchLayer,
+body:has(#pause:not(.hidden)) #touchLayer,
+body:has(#rotateOverlay:not(.hidden)) #touchLayer { display: none !important; }
