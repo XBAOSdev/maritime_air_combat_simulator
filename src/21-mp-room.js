@@ -482,11 +482,10 @@
     if (!S || !S.pending) return;
     var p = S.pending;
     var input = document.getElementById('mpmCodeInput');
-    var rawIn = input ? input.value.replace(/\r/g, '').trim() : '';
-    if (!rawIn) { modalMsg('请先粘贴好友回传的应答码', 'err'); return; }
-    var raw = (AC.MPCode && AC.MPCode.decode) ? AC.MPCode.decode(rawIn) : rawIn;
-    raw = raw.replace(/\r/g, '').trim();   /* 解码后的 SDP 可能带回 CRLF，统一为换行，和旧明文输入一致 */
-    if (raw.indexOf('v=0') !== 0) { modalMsg('应答码不完整或不是有效的应答码，请重新复制完整内容', 'err'); return; }
+    /* 临时排障：手动码回到 v3.9.14 之前的明文 SDP，不调用 AC.MPCode.decode。二维码本来就是原始 SDP。 */
+    var raw = input ? input.value.replace(/\r/g, '').trim() : '';
+    if (!raw) { modalMsg('请先粘贴好友回传的应答码', 'err'); return; }
+    if (raw.indexOf('v=0') !== 0) { modalMsg('应答码不完整：应以 v=0 开头', 'err'); return; }
     if (p.busy) return;
     p.busy = true;
     modalMsg('正在做内容安全检测…');
@@ -655,11 +654,10 @@
   async function onGuestGenerate() {
     if (!S || S.role !== 'guest' || S.pending || !S.modal) return;
     var input = document.getElementById('mpmCodeInput');
-    var rawIn = input ? input.value.replace(/\r/g, '').trim() : '';
-    if (!rawIn) { modalMsg('请先粘贴房主发来的邀请码', 'err'); return; }
-    var raw = (AC.MPCode && AC.MPCode.decode) ? AC.MPCode.decode(rawIn) : rawIn;
-    raw = raw.replace(/\r/g, '').trim();   /* 解码后的 SDP 可能带回 CRLF，统一为换行，和旧明文输入一致 */
-    if (raw.indexOf('v=0') !== 0) { modalMsg('邀请码不完整或不是有效的邀请码，请重新复制完整内容', 'err'); return; }
+    /* 临时排障：手动码回到明文 SDP，二维码通道不变。 */
+    var raw = input ? input.value.replace(/\r/g, '').trim() : '';
+    if (!raw) { modalMsg('请先粘贴房主发来的邀请码', 'err'); return; }
+    if (raw.indexOf('v=0') !== 0) { modalMsg('邀请码不完整：应以 v=0 开头', 'err'); return; }
     if (S.modal.busy) return;
     S.modal.busy = true;
     modalMsg('正在做内容安全检测…');
@@ -783,11 +781,11 @@
           '<div class="mpm-actions"><button class="btn primary mpm-primary" id="mpmCopy" type="button">复制邀请码</button><button class="btn mpm-secondary" id="mpmNext" type="button">好友已扫码，下一步</button></div></div>' +
           '<aside class="mpm-qr"><div class="mpm-qr-title">给访客扫的码</div><canvas id="mpmQrCanvas" class="mpm-qr-canvas"></canvas><div class="mpm-qr-status" id="mpmQrStatus">正在生成…</div></aside></div>';
         var codeEl = document.getElementById('mpmCode');
-        /* 手动复制/粘贴的邀请码使用混淆文本；右侧二维码仍发送原始 SDP，扫描端自动识别两者。 */
-        if (codeEl) codeEl.value = (S.pending && S.pending.offer) ? ((AC.MPCode && AC.MPCode.encode) ? AC.MPCode.encode(S.pending.offer) : S.pending.offer) : '';
+        /* 临时排障：清空混淆调用，手动码与二维码同为原始 SDP。 */
+        if (codeEl) codeEl.value = (S.pending && S.pending.offer) || '';
         bind('mpmCopy', async function () {
           if (!S || !S.pending) return;
-          var ok = await copyText((AC.MPCode && AC.MPCode.encode) ? AC.MPCode.encode(S.pending.offer) : S.pending.offer);
+          var ok = await copyText(S.pending.offer);
           if (!S || !S.modal) return;
           if (ok) { S.modal.copyFailed = false; setModal({ step: 'invite-answer' }); }
           else { S.modal.copyFailed = true; renderModal(); modalMsg('复制失败，请长按上面的邀请码全选复制。', 'err'); }
@@ -836,10 +834,10 @@
           (m.copyFailed ? '<button class="mpm-link" id="mpmNext" type="button">我已复制，下一步</button>' : '') + '</div>' +
           '<p class="mpm-hint">房主粘贴或扫码输入你的应答码并点「完成连接」后，这里会自动进入房间。</p></div>' +
           '<aside class="mpm-qr"><div class="mpm-qr-title">给房主扫的码</div><canvas id="mpmQrCanvas" class="mpm-qr-canvas"></canvas><div class="mpm-qr-status" id="mpmQrStatus">正在生成…</div></aside></div>';
-        var ac = document.getElementById('mpmCode'); if (ac) ac.value = (S.pending && S.pending.answer) ? ((AC.MPCode && AC.MPCode.encode) ? AC.MPCode.encode(S.pending.answer) : S.pending.answer) : '';
+        var ac = document.getElementById('mpmCode'); if (ac) ac.value = (S.pending && S.pending.answer) || '';
         bind('mpmCopy', async function () {
           if (!S || !S.pending) return;
-          var ok = await copyText((AC.MPCode && AC.MPCode.encode) ? AC.MPCode.encode(S.pending.answer) : S.pending.answer);
+          var ok = await copyText(S.pending.answer);
           if (!S || !S.modal) return;
           if (ok) { S.modal.copyFailed = false; setModal({ step: 'join-waiting' }); }
           else { S.modal.copyFailed = true; renderModal(); modalMsg('复制失败，请长按上面的应答码全选复制。', 'err'); }
