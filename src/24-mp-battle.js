@@ -881,7 +881,8 @@
   function enterDeploy() {
     if (!B.active || (B.phase !== 'loading' && B.phase !== 'deploy')) return;
     ensureDeployUI();
-    B.phase = 'deploy'; B.deploying = true; B.deploySelected = null; B.respawning = false; B.deployCooldownUntil = 0; releasePointerControl();
+    B.phase = 'deploy'; B.deploying = true; /* 默认选中本方当前的唯一出生点，进入部署页即可直接点部署；未来多出生点时再按地图配置选择默认点。 */
+    B.deploySelected = myTeam(); B.respawning = false; B.deployCooldownUntil = 0; releasePointerControl();
     setLocalUndeployed();
     var l = document.getElementById('mpLoading'); if (l) l.classList.add('hidden');
     var d = document.getElementById('mpDeploy'); if (d) { d.classList.remove('hidden'); d.classList.remove('mp-deploy-leaving'); }

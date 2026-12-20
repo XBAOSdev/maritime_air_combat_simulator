@@ -28,6 +28,7 @@
     sens: 100,        // 鼠标灵敏度百分比（基准 = CFG.player.control.mouseSens）
     invert: true,     // 杆式：前推俯冲 后移拉升
     vol: 62,          // 主音量百分比
+    bgmVol: 60,       // 背景音乐音量百分比（大厅 部署 结算 单人暂停）
     quality: 2,       // 像素比上限
     material: 'ultra', // 材质：smooth 流畅 / fine 精致 / ultra 极致（默认，写实山峦与云层；老存档保存的档位不变）
     fps: true,        // 帧率显示：右下角实时帧率，每秒刷新一次
@@ -38,6 +39,7 @@
     autoLandscape: false, // 自动横屏（唯一在线保存项：B站云存储同步一份）
     noUpload: false,      // 数据不上榜（默认关=照常上榜）。仅存本机，绝不写入云存储
     battleThrottle: false,// 战斗油门（B 包：自动管理油门，仅触屏，默认关）
+    autoLevel: false,     // 双击摇杆自动改出（仅触控，默认关闭，避免误触）
     touchLayout: 'ergo',  // 触控布局：ergo 人体工学（默认）/ classic 经典五键竖排
     leftHanded: false,    // 镜像操控：整套触控左右互换
     trailQuality: 'ultra' // 航迹云画质：第 118 轮起默认 = 极致（用户要求默认也用最细）
@@ -315,6 +317,16 @@
         });
       }
 
+      const bgmv = $('setBgmVol');
+      if (bgmv) {
+        bgmv.addEventListener('input', function () {
+          self.settings.bgmVol = Number(this.value);
+          const out = $('setBgmVolVal');
+          if (out) out.textContent = self.settings.bgmVol + '%';
+          self.applySettings();
+        });
+      }
+
       const q = $('setQuality');
       if (q) {
         q.addEventListener('change', function () {
@@ -424,6 +436,16 @@
         });
       }
 
+      /* 双击摇杆自动改出：默认关；开启后保持当前双击检测逻辑。 */
+      const alv = $('setAutoLevel');
+      if (alv) {
+        alv.addEventListener('change', function () {
+          self.settings.autoLevel = !!this.checked;
+          self.applySettings();
+          if (AC.Audio) AC.Audio.uiClick();
+        });
+      }
+
       /* 触控布局：ergo 人体工学（默认）/ classic 经典五键竖排。
          切换立即生效（改 #touchLayer 的 class），只存本机 ac3d_settings_v1
          —— 触屏手感偏好不做云同步。 */
@@ -523,6 +545,11 @@
 
       if (AC.Player && AC.Player.setInvertY) AC.Player.setInvertY(s.invert);
       if (AC.Audio && AC.Audio.setVolume) AC.Audio.setVolume(s.vol / 100);
+      /* 背景音乐音量：独立于音效主音量，0~100，默认 60。 */
+      {
+        const bv = Number(s.bgmVol);
+        if (AC.Bgm && AC.Bgm.setVolume) AC.Bgm.setVolume((isFinite(bv) ? bv : 60) / 100);
+      }
       if (AC.Game && AC.Game.setQuality) AC.Game.setQuality(s.quality);
       if (AC.Game && AC.Game.setAdaptive) AC.Game.setAdaptive(s.adaptive);
       /* 材质：流畅/精致/极致。落点是「海面材质 + 岛屿几何 + 云层 + 机尾模型」
@@ -581,6 +608,11 @@
       if (vol) vol.value = String(s.vol);
       const volOut = $('setVolVal');
       if (volOut) volOut.textContent = s.vol + '%';
+      const bgmVal = Math.max(0, Math.min(100, isFinite(Number(s.bgmVol)) ? Number(s.bgmVol) : 60));
+      const bgmv = $('setBgmVol');
+      if (bgmv) bgmv.value = String(bgmVal);
+      const bgmvOut = $('setBgmVolVal');
+      if (bgmvOut) bgmvOut.textContent = bgmVal + '%';
 
       const q = $('setQuality');
       if (q) q.value = String(s.quality);
@@ -615,6 +647,9 @@
 
       const bt = $('setBattleThrottle');
       if (bt) bt.checked = !!s.battleThrottle;
+
+      const alv = $('setAutoLevel');
+      if (alv) alv.checked = !!s.autoLevel;
 
       const tl = $('setTouchLayout');
       if (tl) tl.value = (s.touchLayout === 'classic') ? 'classic' : 'ergo';

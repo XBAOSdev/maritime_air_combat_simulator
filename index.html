@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>XBAOS海上空战模拟</title>
-<link rel="stylesheet" href="styles.css?v=3.9.11">
+<link rel="stylesheet" href="styles.css?v=3.9.13">
 <!-- B站 Toy JS SDK：只在 B站 /toy/<slug>/ 页面里由平台真正可用。
      【第 52 轮】改成**按环境条件注入**：
        本地（file:// / localhost / 127.0.0.1 / ?local=1 / localStorage.ac3d_local=1）
@@ -90,7 +90,7 @@
 
         <!-- 版本号与日期：语义化版本 vMAJOR.MINOR.PATCH_YYYY-MM-DD，钉在面板左上角。
              改版必须同步这里（规则见项目 MEMORY.md「版本号」一节）。 -->
-        <span class="lb-ver lb-ver-corner" id="lbVer">v3.9.12_2026-12-20</span>
+        <span class="lb-ver lb-ver-corner" id="lbVer">v3.9.13_2026-12-20</span>
         <div class="lb-profile" id="lbProfile" aria-label="当前玩家">
           <span class="lb-profile-name" id="lbProfileName" title="飞行员">飞行员</span>
           <span class="lb-profile-avatar"><img id="lbProfileAvatar" alt="" draggable="false"></span>
@@ -130,7 +130,6 @@
 
           <div class="lb-foot">
             <span>&copy; 2026 XBAOS</span>
-            <span>XBAOS 座舱视角飞行模拟</span>
           </div>
         </div>
 
@@ -529,7 +528,7 @@
                 <figure class="guide-pic"><img class="guide-figure" src="assets/img/guide-shot-touch.jpg" alt="触控飞行实机截图" width="760" height="351" loading="lazy"><figcaption>图 2 触控飞行实机截图：默认右手布局，左下为浮动摇杆区，右缘为油门条，右下为机炮、导弹、干扰、加力、后视、灯、瞄准和雷达按钮。</figcaption></figure>
                 <dl class="keys">
                   <dt>左下摇杆</dt><dd>在飞行区空白处按下会出现浮动摇杆。上推俯冲，下拉拉升，左右移动滚转；横向推杆过大时会自动带出方向舵。</dd>
-                  <dt>双击摇杆</dt><dd>快速轻点两次触发自动改出，松开后飞机会缓慢回稳。轻点一次不会触发。</dd>
+                  <dt>双击摇杆</dt><dd>需先在系统设置里打开「双击自动改出」，默认关闭。开启后快速轻点两次会触发自动改出，飞机会缓慢回稳；关闭时不会响应双击。</dd>
                   <dt>右缘油门条</dt><dd>在右侧竖条上按住或上下拖动。上端为满油门，下端为慢车。设置中的「B 战斗油门」可按交战态势自动管理油门，手动拖动后会暂时让位。</dd>
                   <dt>设置里的「镜像操控」</dt><dd>开启后整套触控界面左右镜像，适合左手操作。镜像后摇杆在右侧，武器和油门到左侧，文字和图标保持正向。</dd>
                 </dl>
@@ -806,7 +805,7 @@
           <section class="set-group" data-group="op">
             <button class="set-group-head" type="button" aria-expanded="false">
               <span class="set-group-name">操作</span>
-              <span class="set-group-hint">操作方式 灵敏度 俯仰 油门</span>
+              <span class="set-group-hint">操作方式 灵敏度 俯仰 油门 自动改出</span>
               <span class="set-caret" aria-hidden="true"></span>
             </button>
             <div class="set-group-body">
@@ -831,6 +830,10 @@
                 <div class="set-row">
                   <label for="setBattleThrottle">战斗油门</label>
                   <label class="sw"><input type="checkbox" id="setBattleThrottle"><span>自动管理油门 咬尾收油 追逃满油 仅触屏</span></label>
+                </div>
+                <div class="set-row">
+                  <label for="setAutoLevel">双击自动改出</label>
+                  <label class="sw"><input type="checkbox" id="setAutoLevel"><span>连续轻点摇杆两次触发自动改出 仅触控 默认关闭</span></label>
                 </div>
                 <div class="set-row">
                   <label for="setLeftHanded">镜像操控</label>
@@ -906,7 +909,7 @@
           <section class="set-group" data-group="audio">
             <button class="set-group-head" type="button" aria-expanded="false">
               <span class="set-group-name">音频</span>
-              <span class="set-group-hint">音效 座舱氛围</span>
+              <span class="set-group-hint">音效 座舱氛围 背景音乐</span>
               <span class="set-caret" aria-hidden="true"></span>
             </button>
             <div class="set-group-body">
@@ -915,6 +918,11 @@
                   <label for="setVol">音效音量</label>
                   <input type="range" id="setVol" min="0" max="100" step="5" value="62">
                   <output id="setVolVal">62%</output>
+                </div>
+                <div class="set-row">
+                  <label for="setBgmVol">背景音乐音量</label>
+                  <input type="range" id="setBgmVol" min="0" max="100" step="5" value="60">
+                  <output id="setBgmVolVal">60%</output>
                 </div>
                 <div class="set-row">
                   <label for="setAmbient">座舱氛围音</label>
@@ -1093,9 +1101,9 @@
 <script src="src/10-player.js?v=3.9.09"></script>
 <script src="src/11-hud.js?v=3.9.09"></script>
 <script src="src/12-game.js?v=3.9.12"></script>
-<script src="src/13-lobby.js?v=3.9.12"></script>
+<script src="src/13-lobby.js?v=3.9.13"></script>
 <script src="src/14-toy.js?v=3.9.06"></script>
-<script src="src/15-touch.js?v=3.9.09"></script>
+<script src="src/15-touch.js?v=3.9.13"></script>
 <script src="src/16-trails.js"></script>
 <script src="src/17-devtools.js"></script>
 <script src="src/18-sea.js?v=3.9.09"></script>
@@ -1103,9 +1111,12 @@
     <script src="src/20-lantest.js?v=3.9.04"></script>
     <script src="src/21-mp-room.js?v=3.9.06"></script>
 <script src="src/22-mp-qr.js?v=3.9.04"></script>
-    <script src="src/24-mp-battle.js?v=3.9.09"></script>
+    <script src="src/24-mp-battle.js?v=3.9.13"></script>
     <script src="src/25-mp-tags.js?v=3.9.09"></script>
 <script src="src/26-mp-feed.js?v=3.8.86"></script>
+<script src="src/27-bgm-engine.js?v=3.9.13"></script>
+<script src="src/27-bgm-tracks.js?v=3.9.13"></script>
+<script src="src/27-bgm.js?v=3.9.13"></script>
 
 <script>
 (function () {

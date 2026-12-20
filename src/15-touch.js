@@ -363,7 +363,11 @@
            且距上次轻点 < 400ms → 触发自动配平改出（带冷却，防误触） */
         var now = (window.performance && performance.now()) || Date.now();
         if (now - downAt < 250 && maxMag < 0.15) {
-          if (now - lastTapAt < 400) {
+          /* 用户反馈误触：只有设置里明确打开「双击自动改出」才响应；默认关闭。 */
+          var autoLevelOn = !!(AC.Lobby && AC.Lobby.settings && AC.Lobby.settings.autoLevel);
+          if (!autoLevelOn) {
+            lastTapAt = 0;
+          } else if (now - lastTapAt < 400) {
             lastTapAt = 0;
             if (AC.Player && AC.Player.requestAutoLevel) {
               AC.Player.requestAutoLevel();

@@ -2923,8 +2923,9 @@ body.mp-battle-on #tcOrder, body.mp-battle-on #orderBar, body.mp-battle-on #kbHi
 .mp-spawn-btn.on { color: #071116; box-shadow: 0 0 0 4px rgba(240,220,180,.35), 0 0 24px currentColor; transform: translate(-50%, -50%) scale(1.08); }
 .mp-spawn-btn.on[data-spawn="A"] { background: #7fd2ff; }
 .mp-spawn-btn.on[data-spawn="B"] { background: #ff8181; }
-.mp-deploy-btn { position: absolute; right: max(24px, 4vw); bottom: max(22px, env(safe-area-inset-bottom)); z-index: 7; min-width: clamp(120px, 12vw, 180px); padding: 14px 28px; font-size: clamp(16px, 1.8vw, 21px); letter-spacing: .18em; border-radius: 4px; }
-.mp-deploy-btn:disabled { opacity: .35; filter: grayscale(.7); cursor: not-allowed; }
+.mp-deploy-btn { position: absolute; right: max(24px, 4vw); bottom: max(22px, env(safe-area-inset-bottom)); z-index: 7; min-width: clamp(120px, 12vw, 180px); padding: 14px 28px; font-size: clamp(16px, 1.8vw, 21px); letter-spacing: .18em; border-radius: 0; }
+/* 不可部署时才灰显；可部署时保持全站统一的黄铜色积极按钮。 */
+.mp-deploy-btn:disabled { opacity: 1; filter: none; cursor: not-allowed; background: #3b4844; border-color: #53635c; color: #98a69f; }
 .mp-deploy.mp-deploy-leaving { opacity: 0; transition: opacity .42s linear; }
 @media (max-width: 700px) { .mp-deploy-btn { right: 18px; bottom: max(16px, env(safe-area-inset-bottom)); } .mp-spawn-btn { width: 58px; } .mp-loading-inner { width: 84vw; padding-bottom: 12vh; } }
 
