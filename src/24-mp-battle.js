@@ -1013,7 +1013,7 @@
       if (u.player) {
         var avx = up[0], avy = up[1] - 19, avr = 11; var im = deployAvatar(u.avatar);
         g.save(); g.beginPath(); g.arc(avx, avy, avr, 0, TAU); g.closePath(); g.fillStyle = u.team === mt ? '#12354a' : '#4a1d20'; g.fill(); g.clip();
-        if (im && im.complete && im.naturalWidth > 0) { try { g.drawImage(im, avx - avr, avy - avr, avr * 2, avr * 2); } catch (e) {} } else { g.fillStyle = '#e6dcc3'; g.font = '700 12px "Source Han Sans SC", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText((u.name || '飞').slice(0, 1), avx, avy + 1); }
+        if (im && im.complete && im.naturalWidth > 0) { try { g.drawImage(im, avx - avr, avy - avr, avr * 2, avr * 2); } catch (e) {} } else { g.fillStyle = '#e6dcc3'; g.font = '700 12px "Noto Sans SC", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText((u.name || '飞').slice(0, 1), avx, avy + 1); }
         g.restore(); g.strokeStyle = teamCol; g.lineWidth = 1.6; g.beginPath(); g.arc(avx, avy, avr, 0, TAU); g.stroke();
       }
     }

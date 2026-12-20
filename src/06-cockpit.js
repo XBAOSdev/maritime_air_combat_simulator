@@ -1082,7 +1082,7 @@
 
     if (!st.hasAlly) {
       g.fillStyle = 'rgba(140,215,175,0.85)';
-      g.font = '26px monospace';
+      g.font = '26px "Noto Sans SC", monospace';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.fillText('无 僚 机', w * 0.5, h * 0.5);
@@ -1095,12 +1095,12 @@
 
     /* --- 编号（唯一的文字） --- */
     g.fillStyle = CY;
-    g.font = '34px monospace';
+    g.font = '34px "Noto Sans SC", monospace';
     g.textAlign = 'left';
     g.textBaseline = 'alphabetic';
     g.fillText(st.no, 10, 44);
     g.fillStyle = DIM;
-    g.font = '13px monospace';
+    g.font = '13px "Noto Sans SC", monospace';
     g.fillText('僚机', 10, 62);
 
     /* 竖分隔线 */
@@ -1217,7 +1217,7 @@
       g.save(); g.beginPath(); g.arc(rcx, rcy, rr, 0, TAU); g.clip();
       const _wall = (CFG.world && CFG.world.softBoundary) || 0;
       if (_wall > 0) { const wp = _proj(0, 0); g.setLineDash([5, 4]); g.strokeStyle = 'rgba(255,188,95,0.95)'; g.lineWidth = 2.2; g.beginPath(); g.arc(wp[0], wp[1], (_wall / cr) * rr, 0, TAU); g.stroke(); g.setLineDash([]); }
-      g.font = 'bold 11px sans-serif'; g.textAlign = 'center'; g.fillStyle = 'rgba(255,205,130,0.95)'; g.fillText('空域界', rcx, oy + 13);
+      g.font = 'bold 11px "Noto Sans SC", sans-serif'; g.textAlign = 'center'; g.fillStyle = 'rgba(255,205,130,0.95)'; g.fillText('空域界', rcx, oy + 13);
       const _zones = _bs.supplyZones || [], _zrad = _bs.supplyRadius || 3600;
       g.setLineDash([4, 3]); g.strokeStyle = 'rgba(126,226,152,0.88)'; g.lineWidth = 1.8;
       for (let _zi = 0; _zi < _zones.length; _zi++) { const zp = _proj(_zones[_zi].x, _zones[_zi].z); const zr = (_zrad / cr) * rr; g.beginPath(); g.arc(zp[0], zp[1], zr, 0, TAU); g.stroke(); if (_zi === 0) { g.setLineDash([]); g.fillStyle = 'rgba(160,245,190,0.95)'; g.fillText('补给圈', rcx, oy + h - 11); g.setLineDash([4, 3]); } }
@@ -1808,7 +1808,7 @@
         const rnd = function () { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
         const YELLOW = { 11: 1, 14: 1, 34: 1, 51: 1, 52: 1, 53: 1, 62: 1 };
         const HAZ = { 11: 1, 14: 1, 62: 1 };
-        const FONT = '700 %spx "Arial Narrow", Arial, Helvetica, sans-serif';
+        const FONT = '700 %spx "Noto Sans SC", "Arial Narrow", Arial, Helvetica, sans-serif';
         for (let i = 0; i < cols * rows; i++) {
           const X = (i % cols) * cw, Y = ((i / cols) | 0) * ch;
           c2.save();

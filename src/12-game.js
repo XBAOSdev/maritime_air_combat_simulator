@@ -851,6 +851,12 @@
       this.mode = m;
       this.theater = th;
       this.night = m === 'night';
+      /* 第 208 轮：第三版海岸线可见陆地深达约 136km。只有 coast_hd 放开相机远裁，
+         其他地图保持原来的 30000m，避免影响海战、群岛和海湾的景深与性能。 */
+      if (this.camera) {
+        const _camFar = (th === 'coast_hd') ? 220000 : 30000;
+        if (this.camera.far !== _camFar) { this.camera.far = _camFar; this.camera.updateProjectionMatrix(); }
+      }
       /* 战区先切：它会重建岛屿（对海 = 0 座岛），之后 applyMode 再扫一遍
          新材质补光照 —— 顺序反了会给一片已经删掉的岛算光照。 */
       if (AC.World && AC.World.setTheater) {

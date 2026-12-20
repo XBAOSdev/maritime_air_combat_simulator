@@ -1701,6 +1701,9 @@
       }
       if (this.theater === want) return want;
       this.theater = want;
+      /* 第三版海岸线纵深约 136km：只给 coast_hd 放远雾，避免从 B 方海面望北时
+         只见远裁后的对岸海色；离开该图恢复默认雾距。 */
+      CFG.world.fogFar = (want === 'coast_hd') ? 100000 : 27000;
       CFG.world.islandCount = (want === 'sea' || want === 'coast' || want === 'bay' || want === 'coast_hd') ? 0 : this._islandCountBase;
       /* 【第 47 轮】对海的战场尺度必须跟着舰队间距放大：
          两支舰队拉到 ±4800 之后，旧的 aiArenaRadius=5200 会把刚起飞的

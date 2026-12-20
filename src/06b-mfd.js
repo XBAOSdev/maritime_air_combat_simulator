@@ -42,7 +42,7 @@
     amb: '#f2e33a'
   };
 
-  var FONT = '"Source Han Sans SC","Noto Sans SC",monospace';
+  var FONT = '"Noto Sans SC","Source Han Sans SC",monospace';
 
   /* ---------------- 基础工具箱 ---------------- */
   function fill(g, x, y, w, h, c) { g.fillStyle = c; g.fillRect(x, y, w, h); }

@@ -52,6 +52,10 @@
   const _v5 = new THREE.Vector3();  // 失速低头力矩：转轴（forward × down）
   const _q2 = new THREE.Quaternion();
   const REAR_Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+  /* 第 204 轮：后视不再单挂机尾替身。保留当前完整座舱模型，让镜头位于座椅上方一点，
+     朝机尾看；既能看到座椅靠背/头枕，也能看到后机身与垂尾，避免大屏上只看到机尾横截面。 */
+  const REAR_CAM_LOCAL = new THREE.Vector3(0, 1.72, -0.55);
+  const REAR_PITCH = -0.18;
   /* 自由视角：头部转动用独立临时对象（_e / _q 在别处有重叠使用） */
   const _lookE = new THREE.Euler();
   const _lookQ = new THREE.Quaternion();
@@ -1844,15 +1848,20 @@
         }
 
         /* ---- 后视 ----
-           后视时把座舱藏起来，换成"机尾模型"（垂直尾翼 / 平尾 / 双发喷口）。
-           旧版只是把座舱隐藏 → 后视看到的是纯天空海面，完全读不出"我在哪"，
-           也没有任何姿态参照。现在机尾本身就是最好的姿态参照物。 */
+           第 204 轮：不再把座舱藏起来只看单独的尾部替身。后视时保留当前座舱/座椅，
+           把镜头放到座椅上方一点并朝机尾看；座舱后隔板、靠背和头枕会遮住尾部模型
+           的前端截面，画面里同时有座椅和后机身，避免大屏上的横截面穿帮。 */
         if (this.input.rearView) {
+          _v.copy(this._camOffset).applyQuaternion(this.quat).add(this.pos);
+          _v2.copy(REAR_CAM_LOCAL).applyQuaternion(this.quat).add(this.pos);
+          cam.position.copy(_v2);
           if (this.cockpit) {
-            this.cockpit.group.visible = false;
+            this.cockpit.group.visible = true;
             if (this.cockpit.tail) this.cockpit.tail.visible = true;
           }
           cam.quaternion.multiply(REAR_Q);
+          _q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), REAR_PITCH);
+          cam.quaternion.multiply(_q);
         } else if (this.cockpit) {
           /* 有相机覆盖（航母第三人称机位）时把座舱藏起来 ——
              否则从外面会看到一整套座舱连同 HUD 玻璃浮在甲板上。 */

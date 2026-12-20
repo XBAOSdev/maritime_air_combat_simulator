@@ -993,10 +993,10 @@
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillStyle = 'rgba(240,248,255,0.97)';
         ctx.font = '600 ' + Math.round(42 * S) +
-          'px "Source Han Sans SC","Noto Sans SC",sans-serif';
+          'px "Noto Sans SC","Source Han Sans SC",sans-serif';
         ctx.fillText(g.toFixed(1), cx, cy + 1 * S);
         ctx.font = '500 ' + Math.round(15 * S) +
-          'px "Source Han Sans SC","Noto Sans SC",sans-serif';
+          'px "Noto Sans SC","Source Han Sans SC",sans-serif';
         ctx.fillStyle = k > 0.35 ? 'rgba(150,225,255,0.90)' : 'rgba(255,150,130,0.95)';
         ctx.fillText('打开航行灯 接收本轮补给', cx, cy + R + 22 * S);
         ctx.restore();
@@ -1009,7 +1009,7 @@
         ctx.save();
         ctx.textAlign = 'right'; ctx.textBaseline = 'top';
         ctx.font = '500 ' + Math.round(14 * S) +
-          'px "Source Han Sans SC","Noto Sans SC",sans-serif';
+          'px "Noto Sans SC","Source Han Sans SC",sans-serif';
         ctx.fillStyle = on ? 'rgba(140,235,170,0.88)' : 'rgba(255,140,120,0.92)';
         ctx.fillText('航行灯 ' + (on ? '开' : '关'), w - 18 * S, 16 * S);
         ctx.restore();

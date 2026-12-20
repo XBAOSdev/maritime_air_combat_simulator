@@ -1039,7 +1039,7 @@
     /* ---- 舰艏甲板的大号舷号「18」 ---- */
     g.save();
     g.fillStyle = WHT + '0.90)';
-    g.font = '900 ' + Math.round(16 * PZ) + 'px Arial, "Microsoft YaHei", sans-serif';
+    g.font = '900 ' + Math.round(16 * PZ) + 'px "Noto Sans SC", "Microsoft YaHei", sans-serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('18', mx(13), mz(-152));
     g.restore();
@@ -1687,7 +1687,7 @@
         cv.width = 256; cv.height = 128;
         const g2 = cv.getContext('2d');
         g2.fillStyle = '#dfe6e6';
-        g2.font = 'bold 108px sans-serif';
+        g2.font = 'bold 108px "Noto Sans SC", sans-serif';
         g2.textAlign = 'center'; g2.textBaseline = 'middle';
         g2.fillText('18', 128, 68);
         const numTex = new THREE.CanvasTexture(cv);

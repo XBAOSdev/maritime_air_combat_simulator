@@ -346,7 +346,10 @@
           cx = x; cy = y;
           R = Math.min(zone.offsetWidth, zone.offsetHeight) * 0.42;
           /* 镜像布局下摇杆由 right 锚定，搬家时要把 right 让开 */
-          zone.style.left = (x - hw) + 'px';
+          /* 镜像整层是 scaleX(-1)：浮动摇杆的布局 left 也要换到镜像坐标，
+             否则视觉位置会跑到屏幕另一侧，和手指位置对不上。 */
+          var _layLeft = self._lh ? (window.innerWidth - x - hw) : (x - hw);
+          zone.style.left = _layLeft + 'px';
           zone.style.right = 'auto';
           zone.style.top = (y - hh) + 'px';
           zone.style.bottom = 'auto';

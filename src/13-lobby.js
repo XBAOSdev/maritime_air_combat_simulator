@@ -123,6 +123,7 @@
       this._bindSheets();
       this._bindSettings();
       this._bindSetGroups();
+      this._bindGuide();
       this._bindRanks();
       this._syncSettingsUI();
 
@@ -249,10 +250,35 @@
             setOpen(g, !g.classList.contains('is-open'), true);
           });
         }
-        /* 第一组默认展开：抽屉一打开就是一条空列表会让人以为设置没了 */
-        if (i === 0) setOpen(g, true, false);
       }
+      /* 设置第一组默认展开；操作说明全部默认收起，包括它的第一组。 */
+      const firstSet = document.querySelector('.sheet[data-sheet="settings"] .set-group');
+      if (firstSet) setOpen(firstSet, true, false);
       self._setGroupOpen = setOpen;
+    },
+
+    /* ------------------------------------------------------ 操作说明页签 */
+    _bindGuide() {
+      const self = this;
+      const btns = document.querySelectorAll('.guide-mode-btn');
+      for (let i = 0; i < btns.length; i++) {
+        btns[i].addEventListener('click', function (e) {
+          e.preventDefault();
+          if (AC.Audio) AC.Audio.uiClick();
+          self._setGuideMode(this.getAttribute('data-guide-mode'));
+        });
+      }
+    },
+    _setGuideMode(mode) {
+      const m = mode === 'touch' ? 'touch' : 'pc';
+      const btns = document.querySelectorAll('.guide-mode-btn');
+      for (let i = 0; i < btns.length; i++) {
+        const on = btns[i].getAttribute('data-guide-mode') === m;
+        btns[i].classList.toggle('on', on);
+        btns[i].setAttribute('aria-selected', on ? 'true' : 'false');
+      }
+      const panels = document.querySelectorAll('.guide-panel');
+      for (let i = 0; i < panels.length; i++) panels[i].classList.toggle('hidden', panels[i].getAttribute('data-guide-panel') !== m);
     },
 
     /* ---------------------------------------------------------- 设置 */
@@ -613,14 +639,22 @@
         sheets[i].classList.toggle('open', sheets[i].getAttribute('data-sheet') === name);
       }
       layer.classList.remove('hidden');
+      /* 操作说明每次打开都从键鼠页开始，所有分组收起。 */
+      if (name === 'controls') {
+        this._setGuideMode('pc');
+        if (this._setGroupOpen) {
+          const cg = document.querySelectorAll('.sheet[data-sheet="controls"] .set-group');
+          for (let i = 0; i < cg.length; i++) this._setGroupOpen(cg[i], false, false);
+        }
+      }
       /* 设置抽屉：抽屉刚显示时才有真实布局，已展开的组重新量一次高度 ——
          否则窗口缩放 / 上一次收起留下的 px 会把组内容裁掉。 */
       if (name === 'settings' && this._setGroupOpen) {
-        const opened = document.querySelectorAll('.set-group.is-open');
+        const opened = document.querySelectorAll('.sheet[data-sheet="settings"] .set-group.is-open');
         for (let i = 0; i < opened.length; i++) this._setGroupOpen(opened[i], true, false);
       }
-      if (name === 'records') this.refreshRecords();
-      if (name === 'ranks') this.openRanks();
+      /* 个人战绩并入排行榜页：打开排行榜时一起刷新本机战绩。 */
+      if (name === 'ranks') { this.refreshRecords(); this.openRanks(); }
     },
 
     closeSheets() {

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>XBAOS海上空战模拟</title>
-<link rel="stylesheet" href="styles.css?v=3.9.06">
+<link rel="stylesheet" href="styles.css?v=3.9.11">
 <!-- B站 Toy JS SDK：只在 B站 /toy/<slug>/ 页面里由平台真正可用。
      【第 52 轮】改成**按环境条件注入**：
        本地（file:// / localhost / 127.0.0.1 / ?local=1 / localStorage.ac3d_local=1）
@@ -90,7 +90,7 @@
 
         <!-- 版本号与日期：语义化版本 vMAJOR.MINOR.PATCH_YYYY-MM-DD，钉在面板左上角。
              改版必须同步这里（规则见项目 MEMORY.md「版本号」一节）。 -->
-        <span class="lb-ver lb-ver-corner" id="lbVer">v3.9.08_2026-12-19</span>
+        <span class="lb-ver lb-ver-corner" id="lbVer">v3.9.11_2026-12-20</span>
         <div class="lb-profile" id="lbProfile" aria-label="当前玩家">
           <span class="lb-profile-name" id="lbProfileName" title="飞行员">飞行员</span>
           <span class="lb-profile-avatar"><img id="lbProfileAvatar" alt="" draggable="false"></span>
@@ -106,21 +106,15 @@
         <!-- ---------------- 底部：一行等高按钮（开始任务在最右） ---------------- -->
         <div class="lb-bottom">
           <nav class="lb-dock">
-            <button class="lb-btn" data-sheet="briefing" type="button">
-              <span class="lb-t">任务简报</span>
-              <span class="lb-d">目标 兵力编成 威胁</span>
-            </button>
+
             <button class="lb-btn" data-sheet="controls" type="button">
-              <span class="lb-t">键位操作</span>
-              <span class="lb-d">飞行 武器 干扰弹</span>
+              <span class="lb-t">操作说明</span>
+              <span class="lb-d">任务简报 键鼠 触控 仪表 联机</span>
             </button>
-            <button class="lb-btn" data-sheet="records" type="button">
-              <span class="lb-t">战绩记录</span>
-              <span class="lb-d">最高分 累计击落</span>
-            </button>
+
             <button class="lb-btn" data-sheet="ranks" type="button">
               <span class="lb-t">排行榜</span>
-              <span class="lb-d">单局得分 单局波次 累计击落 累计时长</span>
+              <span class="lb-d">排行榜与个人战绩</span>
             </button>
             <button class="lb-btn" data-sheet="settings" type="button">
               <span class="lb-t">系统设置</span>
@@ -332,7 +326,7 @@
                 <div class="mpr-mapmeta"><strong>新月湾<span class="mpr-map-tag">Blender高清地图</span></strong><span>月牙形海湾、陆上航空基地与东部海上锚地，两阵营各设补给圈</span></div>
               </button>
               <button class="mpr-mapcard" type="button" data-map="coast_hd" aria-pressed="false">
-                <img src="assets/img/mp-coast-hd-v2.jpg" alt="海岸线 Blender 重建版预览" draggable="false">
+                <img src="assets/img/mp-coast-hd-v3.jpg" alt="海岸线 Blender 重建版预览" draggable="false">
                 <div class="mpr-mapmeta"><strong>海岸线<span class="mpr-map-tag">Blender 高清模型</span></strong><span>低岸线、滨海城镇与集装箱港，Blender 重建高清场景</span></div>
               </button>
               <button class="mpr-mapcard" type="button" data-map="coast" aria-pressed="false">
@@ -466,13 +460,214 @@
          而 #menu 在暂停态是 display:none 的。z-index 20 高于各面板。 -->
     <div class="sheet-layer hidden" id="sheetLayer">
 
-      <article class="sheet" data-sheet="briefing">
+
+
+      <article class="sheet sheet-guide" data-sheet="controls">
         <header class="sheet-head">
-          <h2>任务简报</h2>
+          <h2>操作说明</h2>
           <button class="sheet-close" type="button" aria-label="关闭">关闭</button>
         </header>
-        <div class="sheet-body">
-          <!-- 对空作战 -->
+        <div class="sheet-body guide-body">
+          <p class="sheet-lead">先选择操作方式。每一类说明都可以单独展开，默认全部收起；飞行中按 Esc 可暂停并调整设置。</p>
+          <div class="guide-mode-tabs" role="tablist" aria-label="操作方式">
+            <button class="guide-mode-btn on" type="button" role="tab" aria-selected="true" data-guide-mode="pc">键鼠</button>
+            <button class="guide-mode-btn" type="button" role="tab" aria-selected="false" data-guide-mode="touch">触控</button>
+          </div>
+
+          <section class="guide-panel" data-guide-panel="pc">
+            <h3 class="guide-section-title">键鼠操作</h3>
+            <div class="set-group guide-group">
+              <button class="set-group-head" type="button" aria-expanded="false"><span class="set-group-name">飞行与视角</span><span class="set-group-hint">操纵 油门 滚转 后视 自由视角</span><span class="set-caret" aria-hidden="true"></span></button>
+              <div class="set-group-body"><div class="set-group-inner guide-content">
+                <figure class="guide-pic"><img class="guide-figure" src="assets/img/guide-shot-pc.jpg" alt="键鼠飞行实机截图" width="760" height="428" loading="lazy"><figcaption>图 1 键鼠飞行实机截图：画面右侧是键盘与鼠标快捷提示，中央为平视显示器，下方为主仪表台与二层 MFD。</figcaption></figure>
+                <dl class="keys">
+                  <dt>鼠标移动</dt><dd>操纵飞机。前推俯冲，后移拉升，左右移动滚转；也可用方向键作备用俯仰和滚转。</dd>
+                  <dt>滚轮</dt><dd>视场缩放，三档循环。拉近后瞄准更清晰，同时灵敏度会按倍率收紧。</dd>
+                  <dt>W / S</dt><dd>加大 / 减小油门。</dd>
+                  <dt>B</dt><dd>一键收油到慢车。</dd>
+                  <dt>Q / E</dt><dd>向左 / 向右滚转。</dd>
+                  <dt>A / D</dt><dd>方向舵，偏航微调。</dd>
+                  <dt>方向键</dt><dd>备用俯仰与滚转，上键拉升，下键俯冲，左右键滚转。</dd>
+                  <dt>Shift</dt><dd>按住加力燃烧，消耗加力能量。</dd>
+                  <dt>V</dt><dd>按住后视。镜头来到座椅上方回望机尾，能看到座椅、后机身与垂尾。</dd>
+                  <dt>F</dt><dd>开关自由视角。开启后移动鼠标转头，左键可操作座舱屏幕；再次按 F 回正。</dd>
+                </dl>
+              </div></div>
+            </div>
+            <div class="set-group guide-group">
+              <button class="set-group-head" type="button" aria-expanded="false"><span class="set-group-name">武器与对抗</span><span class="set-group-hint">机炮 导弹 干扰弹 锁定</span><span class="set-caret" aria-hidden="true"></span></button>
+              <div class="set-group-body"><div class="set-group-inner guide-content">
+                <dl class="keys">
+                  <dt>左键 / 空格</dt><dd>机炮开火。按住连射，约 2.5 秒连射会过热，建议点射。自由视角下左键用于点击座舱屏幕。</dd>
+                  <dt>右键</dt><dd>发射导弹。需要先完成锁定；锁定成功后准星旁的锁定环会变成整环并转红。</dd>
+                  <dt>X</dt><dd>按住持续释放干扰弹，每秒约 10 发。导弹逼近时屏幕边缘与键位提示会告警，请及时释放并机动规避。</dd>
+                  <dt>Z</dt><dd>在已锁定的多个目标之间循环切换当前照射目标。</dd>
+                  <dt>鼠标中键</dt><dd>给当前锁定目标打吊舱标记，再按一次同一目标取消标记。B 型显示器/侦察吊舱会显示标记画面。</dd>
+                </dl>
+              </div></div>
+            </div>
+            <div class="set-group guide-group">
+              <button class="set-group-head" type="button" aria-expanded="false"><span class="set-group-name">系统、指挥与快捷操作</span><span class="set-group-hint">雷达 僚机 灯光 暂停</span><span class="set-caret" aria-hidden="true"></span></button>
+              <div class="set-group-body"><div class="set-group-inner guide-content">
+                <dl class="keys">
+                  <dt>C</dt><dd>开关航行灯，同时让鼠标虚拟摇杆回中。</dd>
+                  <dt>R</dt><dd>雷达量程三档循环，从 4.2 km 到 2.1 km 再到 1.05 km。</dd>
+                  <dt>1 / 2 / 3 / 4</dt><dd>僚机指令：集火 / 掩护 / 自由 / 撤离。仅单人模式有效，联机模式禁用。</dd>
+                  <dt>I</dt><dd>反转鼠标纵向的俯仰方向。键盘方向键不受影响。</dd>
+                  <dt>M</dt><dd>静音 / 恢复声音。</dd>
+                  <dt>Esc</dt><dd>暂停并打开暂停菜单。联机对局中打开联机菜单，不会退出对局。</dd>
+                </dl>
+              </div></div>
+            </div>
+          </section>
+
+          <section class="guide-panel hidden" data-guide-panel="touch">
+            <h3 class="guide-section-title">触控操作</h3>
+            <div class="set-group guide-group">
+              <button class="set-group-head" type="button" aria-expanded="false"><span class="set-group-name">摇杆与油门</span><span class="set-group-hint">飞行 双灵敏度 浮动摇杆 油门条</span><span class="set-caret" aria-hidden="true"></span></button>
+              <div class="set-group-body"><div class="set-group-inner guide-content">
+                <figure class="guide-pic"><img class="guide-figure" src="assets/img/guide-shot-touch.jpg" alt="触控飞行实机截图" width="760" height="351" loading="lazy"><figcaption>图 2 触控飞行实机截图：默认右手布局，左下为浮动摇杆区，右缘为油门条，右下为机炮、导弹、干扰、加力、后视、灯、瞄准和雷达按钮。</figcaption></figure>
+                <dl class="keys">
+                  <dt>左下摇杆</dt><dd>在飞行区空白处按下会出现浮动摇杆。上推俯冲，下拉拉升，左右移动滚转；横向推杆过大时会自动带出方向舵。</dd>
+                  <dt>双击摇杆</dt><dd>快速轻点两次触发自动改出，松开后飞机会缓慢回稳。轻点一次不会触发。</dd>
+                  <dt>右缘油门条</dt><dd>在右侧竖条上按住或上下拖动。上端为满油门，下端为慢车。设置中的「B 战斗油门」可按交战态势自动管理油门，手动拖动后会暂时让位。</dd>
+                  <dt>设置里的「镜像操控」</dt><dd>开启后整套触控界面左右镜像，适合左手操作。镜像后摇杆在右侧，武器和油门到左侧，文字和图标保持正向。</dd>
+                </dl>
+              </div></div>
+            </div>
+            <div class="set-group guide-group">
+              <button class="set-group-head" type="button" aria-expanded="false"><span class="set-group-name">动作按钮</span><span class="set-group-hint">机炮 导弹 干扰 加力 后视 灯</span><span class="set-caret" aria-hidden="true"></span></button>
+              <div class="set-group-body"><div class="set-group-inner guide-content">
+                <dl class="keys">
+                  <dt>机炮</dt><dd>按住开火。自由视角下点按机炮等于点击屏幕中央的座舱控件。</dd>
+                  <dt>导弹</dt><dd>点按发射一枚导弹，需要先完成锁定；同一时间只处理一次点击，避免连点打光全部导弹。</dd>
+                  <dt>干扰</dt><dd>按住连续撒放干扰弹，松开停止。</dd>
+                  <dt>加力</dt><dd>按住消耗加力能量加速。</dd>
+                  <dt>后视</dt><dd>按住切换后视，松开回到前方视角。</dd>
+                  <dt>灯</dt><dd>点按开关航行灯。</dd>
+                  <dt>瞄准</dt><dd>点按在 1 倍和最高 1.72 倍视场之间切换。</dd>
+                  <dt>雷达</dt><dd>短按切换锁定目标；长按约 0.38 秒循环雷达量程。</dd>
+                </dl>
+              </div></div>
+            </div>
+            <div class="set-group guide-group">
+              <button class="set-group-head" type="button" aria-expanded="false"><span class="set-group-name">视角、暂停与指挥</span><span class="set-group-hint">自由视角 暂停 僚机指令</span><span class="set-caret" aria-hidden="true"></span></button>
+              <div class="set-group-body"><div class="set-group-inner guide-content">
+                <dl class="keys">
+                  <dt>自由视角</dt><dd>点按进入或退出。进入后整屏都可以拖动来转头，再点一次退出；此时不会把拖动同时当作摇杆输入。</dd>
+                  <dt>暂停</dt><dd>点按打开暂停菜单。联机对局中打开联机菜单，不会退出对局。</dd>
+                  <dt>指挥</dt><dd>点开横向指挥条，选择集火、掩护、自由或撤离。仅单人模式可用，联机不显示有效指令。</dd>
+                </dl>
+              </div></div>
+            </div>
+          </section>
+
+          <h3 class="guide-section-title guide-subhead">仪表说明</h3>
+          <div class="set-group guide-group">
+            <button class="set-group-head" type="button" aria-expanded="false"><span class="set-group-name">平视显示器 HUD</span><span class="set-group-hint">姿态 航向 空速 高度 锁定</span><span class="set-caret" aria-hidden="true"></span></button>
+            <div class="set-group-body"><div class="set-group-inner guide-content">
+              <figure class="guide-pic"><img class="guide-figure" src="assets/img/guide-shot-hud.jpg" alt="平视显示器实机截图" width="760" height="428" loading="lazy"><figcaption>图 3 平视显示器实机截图：绿色符号投在风挡中央，包含航向带、俯仰梯、准星、空速与气压高度框、目标框和告警提示。</figcaption></figure>
+              <dl class="keys">
+                <dt>顶部航向带</dt><dd>飞行方向，单位度。正前方为当前机头水平投影方向。</dd>
+                <dt>俯仰梯与地平线</dt><dd>俯仰梯每 5 度一小段、每 10 度带数字，实线为地平线以上，虚线为以下；地平线随姿态倾斜，用来看爬升、俯冲与坡度。</dd>
+                <dt>滚转刻度</dt><dd>顶部弧线和指针显示当前坡度，满滚转时指针接近弧线两端。右上角还会给出俯仰与滚转数字。</dd>
+                <dt>准星与速度矢量</dt><dd>主准星是机头轴线。带小翼的速度矢量标记表示飞机实际飞向哪里；追着速度矢量飞可减少侧滑。</dd>
+                <dt>空速与气压高度框</dt><dd>准星左侧的空速框单位是千米/时，右侧的高度框单位是米。速度低于失速门限或离地高度低于约 150 米时，数字会转红。</dd>
+                <dt>迎角与侧滑球</dt><dd>迎角接近 17 度会失速。侧滑球偏右表示速度矢量偏在机体右侧，需要适当蹬右舵修正。</dd>
+                <dt>锁定框与锁定环</dt><dd>四角框是已锁定敌机，实心三角显示敌机大概朝向。锁定环是当前照射进度，锁满后成整环并转红；环旁的乘号数字表示总共锁住了几个目标。</dd>
+                <dt>射击包线圆</dt><dd>准星旁的圆圈是机炮可命中包线，视场放大时圈也会同步变大；圈内目标才会被机炮提前量辅助锁定。</dd>
+                <dt>中央告警</dt><dd>屏幕中央和四角会按优先级显示导弹逼近、锁定告警、失速、机炮过热、机体结构受损和近地告警。告警颜色越红、闪得越快，越需要立刻处理。</dd>
+              </dl>
+            </div></div>
+          </div>
+          <div class="set-group guide-group">
+            <button class="set-group-head" type="button" aria-expanded="false"><span class="set-group-name">主仪表台</span><span class="set-group-hint">空速盘 雷达盘 高度盘 载荷</span><span class="set-caret" aria-hidden="true"></span></button>
+            <div class="set-group-body"><div class="set-group-inner guide-content">
+              <dl class="keys">
+                <dt>空速盘</dt><dd>座舱左侧主仪表盘。显示当前空速，低于失速速度时进入告警颜色。</dd>
+                <dt>态势雷达盘</dt><dd>主仪表盘中央，航向向上，中心是本机，上方是机头方向。敌机、友机、来袭导弹用不同符号和颜色区分；联机模式下还会画出世界固定的空气墙和两处补给圈。</dd>
+                <dt>G 载荷条</dt><dd>雷达盘右侧的竖直条，显示当前过载。正 G 过大时会压黑视野，负 G 过大会泛红；拉杆越猛，载荷越高。</dd>
+                <dt>高度盘</dt><dd>仪表盘右侧。显示气压高度、升降速度和离地高度，贴地飞行时留意离地高度读数。</dd>
+                <dt>航向 马赫 目标</dt><dd>仪表台下方的小读数行。航向取机头水平投影，马赫是当前速度与音速的比值，目标显示当前目标距离。</dd>
+                <dt>油门与加力</dt><dd>主仪表盘下段左侧。油门条显示当前油门开度，加力能量条显示剩余可用加力时间；加力燃烧会持续消耗。</dd>
+                <dt>导弹与干扰弹</dt><dd>主仪表盘下段右侧，显示剩余导弹与干扰弹数量，余量不足时颜色会提醒。</dd>
+                <dt>机炮热量与本轮战果</dt><dd>显示机炮当前热量与过热风险，以及本局击落、击伤等战果读数。</dd>
+              </dl>
+            </div></div>
+          </div>
+          <div class="set-group guide-group">
+            <button class="set-group-head" type="button" aria-expanded="false"><span class="set-group-name">二层五联 MFD</span><span class="set-group-hint">姿态仪 RWR B 显 机体 友机</span><span class="set-caret" aria-hidden="true"></span></button>
+            <div class="set-group-body"><div class="set-group-inner guide-content">
+              <figure class="guide-pic"><img class="guide-figure" src="assets/img/guide-shot-mfd.jpg" alt="二层五联 MFD 座舱实机截图" width="760" height="428" loading="lazy"><figcaption>图 4 座舱下视实机截图：驾驶杆上方横向排列五块 MFD，从左到右是姿态仪、RWR、B 型显示器与侦察吊舱、机体状态或目标页、友机状态。</figcaption></figure>
+              <dl class="keys">
+                <dt>姿态仪</dt><dd>最左侧方屏。用人工地平线、俯仰刻度和坡度刻度显示飞机相对天地线的姿态，是俯仰梯之外的独立备份。</dd>
+                <dt>RWR 雷达告警</dt><dd>左起第二块屏。用方位、符号和威胁强度显示雷达照射与导弹来袭方向，帮助判断该往哪边规避。</dd>
+                <dt>B 型显示器与侦察吊舱</dt><dd>中间宽屏。搜索时横轴为方位、纵轴为距离并带扫描线；锁定后扫描范围会收窄到目标附近。用鼠标中键或吊舱标记后，这块屏显示目标附近的黑白侦察图像。</dd>
+                <dt>机体状态与目标页</dt><dd>右起第二块屏。平时显示机体简图、各部位受损、发动机/液压/飞控/电力等系统状态、剩余导弹和航行灯；锁定敌机时自动切换到目标页，显示距离、接近率、方位偏差、目标航向和锁定质量。</dd>
+                <dt>友机状态</dt><dd>最右侧宽屏。显示僚机位置、距离、血量和指令状态，方便编队与呼叫支援。</dd>
+              </dl>
+            </div></div>
+          </div>
+          <div class="set-group guide-group">
+            <button class="set-group-head" type="button" aria-expanded="false"><span class="set-group-name">告警与态势标记</span><span class="set-group-hint">导弹逼近 锁定 失速 雷达与补给</span><span class="set-caret" aria-hidden="true"></span></button>
+            <div class="set-group-body"><div class="set-group-inner guide-content">
+              <dl class="keys">
+                <dt>导弹逼近告警</dt><dd>来袭导弹进入威胁范围时触发声音、屏幕边缘与对应方向的红色标记。立即释放干扰弹并做大机动、俯冲或转向脱离。</dd>
+                <dt>敌方锁定告警</dt><dd>有敌机或防空系统正在照射你时，四角告警和 HUD 告警文字会亮起；被锁定越久越危险，尽快转向或俯冲切断照射。</dd>
+                <dt>失速告警</dt><dd>空速低于失速门限或迎角过大时出现失速警告并伴随抖振。推杆减小迎角，适当加油门恢复速度。</dd>
+                <dt>机炮过热告警</dt><dd>机炮热量条充满后进入过热，无法继续开火。松开扳机让它冷却，不要长按到底。</dd>
+                <dt>机体与近地告警</dt><dd>结构受损时仪表读数转黄/红并提示；离地高度低于约 150 米时高度读数转红，低于约 220 米会有近地告警。</dd>
+                <dt>雷达距离与标记</dt><dd>雷达量程有三档：4.2 km、2.1 km、1.05 km。联机雷达盘的橙色虚线圈是空域边界，绿色圈是本方补给圈，飞入补给圈并完成补给的读秒即可恢复弹药。</dd>
+              </dl>
+            </div></div>
+          </div>
+
+          <h3 class="guide-section-title guide-subhead">联机教程</h3>
+          <div class="set-group guide-group">
+            <button class="set-group-head" type="button" aria-expanded="false"><span class="set-group-name">创建房间与邀请好友</span><span class="set-group-hint">房主 邀请码 二维码 应答码</span><span class="set-caret" aria-hidden="true"></span></button>
+            <div class="set-group-body"><div class="set-group-inner guide-content">
+              <figure class="guide-pic"><img class="guide-figure" src="assets/img/guide-shot-mp-demo.jpg" alt="联机模拟演示页的房主邀请实机截图" width="760" height="428" loading="lazy"><figcaption>图 5 联机模拟演示页实拍：为了不展示真实邀请码和二维码，这里使用独立演示页的房主邀请步骤。图中的邀请码和二维码只包含彩蛋占位文本，不连接网络，也不会泄露真实房间信息。</figcaption></figure>
+              <ol class="guide-steps">
+                <li>在主菜单选择「开始任务」，切到「多人游戏」，点「创建房间」。等待房间建立后可在右侧调整地图、时长、昼夜、A/B 阵营 AI 数量和所有人的阵营。</li>
+                <li>点房间玩家列表右上角的「＋ 邀请玩家」。等待几秒生成邀请码和对应二维码，两种方式任选其一，效果相同。</li>
+                <li>把邀请码私下发给一位可信好友，或让好友用手机扫描你屏幕上的邀请二维码。好友扫码或收到邀请码后，点「好友已扫码，下一步」。</li>
+                <li>好友端会生成应答码。让好友把应答码发回给你，或者点「扫好友屏幕的应答码」打开摄像头扫描好友的应答二维码，然后点「完成连接」。</li>
+                <li>连接建立后好友会出现在左侧玩家列表。请勿把邀请码、应答码或二维码发给不受信任的人，也不要发到公开群、论坛或直播间。</li>
+              </ol>
+            </div></div>
+          </div>
+          <div class="set-group guide-group">
+            <button class="set-group-head" type="button" aria-expanded="false"><span class="set-group-name">加入好友的房间</span><span class="set-group-hint">访客 邀请码 应答码</span><span class="set-caret" aria-hidden="true"></span></button>
+            <div class="set-group-body"><div class="set-group-inner guide-content">
+              <ol class="guide-steps">
+                <li>在主菜单切到「多人游戏」，点「加入房间」。</li>
+                <li>把房主私下发来的邀请码粘贴到输入框，点「生成应答码」；或者点「扫房主屏幕的邀请码」打开摄像头，对准房主屏幕上的邀请二维码。二维码由多张轮播帧组成，请稳住手机让镜头完整扫过一轮。</li>
+                <li>生成后把应答码发给房主，或让房主扫描你屏幕上的应答二维码。</li>
+                <li>等房主点「完成连接」后，你会自动进入房间。访客只能改自己的阵营，其余房间设置由房主决定并实时同步。</li>
+              </ol>
+              <p class="sheet-note">连接使用点对点 WebRTC，只配置 B 站 STUN，不经过我们的中转服务器，也不配置 TURN。首次扫码才请求摄像头权限，画面只在你的设备上用于识别，不上传。若长时间停留在等待，请让房主重新生成邀请码后再试。</p>
+            </div></div>
+          </div>
+          <div class="set-group guide-group">
+            <button class="set-group-head" type="button" aria-expanded="false"><span class="set-group-name">选择阵营与开始战斗</span><span class="set-group-hint">房间列表 地图 部署 补给</span><span class="set-caret" aria-hidden="true"></span></button>
+            <div class="set-group-body"><div class="set-group-inner guide-content">
+                <figure class="guide-pic"><img class="guide-figure" src="assets/img/guide-shot-mp-room.jpg" alt="联机房间设置实机截图" width="760" height="428" loading="lazy"><figcaption>图 6 联机房间实机截图：左侧是带头像的玩家列表和阵营选择，右侧可调整对局时长、AI 数量、地图和昼夜。房主可把玩家调到 A 方或 B 方。</figcaption></figure>
+              <ol class="guide-steps">
+                <li>房间左侧是玩家列表，显示头像、昵称、编号、房主或访客标记和所属阵营。房主可以把任意玩家调到 A 方或 B 方，也可以移出访客。</li>
+                <li>房主在右侧选择地图：新月湾、海岸线 Blender 高清模型、海岸线旧版。设置对局时长、A/B 阵营 AI 数量、日间或夜间。两边阵营都至少要有一架飞机才能开始。</li>
+                <li>房主点「开始战斗」。所有人会先进入地图加载页，再进入部署页。在地图上选择本方出生点后点「部署」，进入与原版同一套座舱与飞行操作。</li>
+                <li>联机模式的生命、弹药、燃油和伤害以房主为准；战机被击落后等待复活倒计时或重新部署。把飞机飞进本方补给圈并停留到读秒完成，可以补充导弹和干扰弹。</li>
+                <li>联机模式禁用单人僚机指令。屏幕上的头顶头像、昵称和战况提示会随队友与敌人实时更新；如果与房主断开，可以按提示返回房间或重新加入。</li>
+              </ol>
+            </div></div>
+          </div>
+          <p class="sheet-note">本页的图示只作操作示意；实际按键、布局和按钮文案以游戏内当时的设备与设置为准。本页图片中的文字也使用思源黑体（Noto Sans SC）。</p>
+
+          <h3 class="guide-section-title guide-subhead">任务简报</h3>
+          <div class="set-group guide-group">
+            <button class="set-group-head" type="button" aria-expanded="false"><span class="set-group-name">任务简报</span><span class="set-group-hint">经典群岛 航母舰群 兵力 目标 计分 威胁</span><span class="set-caret" aria-hidden="true"></span></button>
+            <div class="set-group-body"><div class="set-group-inner guide-content">
+<!-- 对空作战 -->
           <h3 class="brief-h">经典群岛</h3>
           <p class="sheet-lead">你被编入一支混成飞行队 守卫这片群岛空域 抵御逐波增强的敌方机群。</p>
 
@@ -542,92 +737,59 @@
             <li>越靠近敌方舰队越容易被集火 强行越过战线会被敌机死咬。</li>
             <li>敌方反舰导弹专门打我方舰艇 机身标记的红色菱形就是它。</li>
           </ul>
-        </div>
-      </article>
-
-      <article class="sheet" data-sheet="controls">
-        <header class="sheet-head">
-          <h2>键位操作</h2>
-          <button class="sheet-close" type="button" aria-label="关闭">关闭</button>
-        </header>
-        <div class="sheet-body">
-          <h3>飞行</h3>
-          <dl class="keys">
-            <dt>鼠标移动</dt><dd>操纵杆 前推俯冲 后移拉升 左右滚转</dd>
-            <dt>滚轮</dt><dd>视场缩放 三档 拉近便于瞄准</dd>
-            <dt>W / S</dt><dd>油门 增 / 减</dd>
-            <dt>B</dt><dd>一键收油到慢车</dd>
-            <dt>Q / E</dt><dd>滚转 左 / 右</dd>
-            <dt>A / D</dt><dd>方向舵 偏航微调</dd>
-            <dt>方向键</dt><dd>备用俯仰与滚转 上键为拉升</dd>
-            <dt>Shift</dt><dd>加力燃烧 消耗能量条</dd>
-            <dt>C</dt><dd>航行灯 开 / 关</dd>
-            <dt>V</dt><dd>后视 显示机尾模型</dd>
-          </dl>
-          <h3>武器</h3>
-          <dl class="keys">
-            <dt>左键 / 空格</dt><dd>机炮 高射速 约 2.5 秒连射即过热 建议点射</dd>
-            <dt>右键</dt><dd>发射导弹 需先完成锁定</dd>
-            <dt>X</dt><dd>干扰弹 按住连撒 每秒 10 发 上限 220 发</dd>
-            <dt>Z</dt><dd>切换锁定目标 锁定范围内可同时照射多个目标</dd>
-          </dl>
-          <h3>系统</h3>
-          <dl class="keys">
-            <dt>R</dt><dd>雷达量程 三档循环 触屏为长按「雷达」</dd>
-            <dt class="order-help">1 ~ 4</dt><dd class="order-help">僚机指令 集火 / 掩护 / 自由 / 撤离</dd>
-            <dt>I</dt><dd>反转鼠标俯仰方向</dd>
-            <dt>M</dt><dd>静音开关</dd>
-            <dt>Esc</dt><dd>暂停（暂停界面可调整设置）</dd>
-          </dl>
-        </div>
-      </article>
-
-      <article class="sheet" data-sheet="records">
-        <header class="sheet-head">
-          <h2>战绩记录</h2>
-          <button class="sheet-close" type="button" aria-label="关闭">关闭</button>
-        </header>
-        <div class="sheet-body">
-          <table class="result">
-            <tr><th>历史最高分</th><td id="recBest" class="accent">0</td></tr>
-            <tr><th>上一局得分</th><td id="lobbyLast">暂无记录</td></tr>
-            <tr><th>最高到达波次</th><td id="recWave">0</td></tr>
-            <tr><th>累计出勤</th><td id="recSorties">0 次</td></tr>
-            <tr><th>累计击落</th><td id="recKills">0</td></tr>
-            <tr><th>累计友机损失</th><td id="recLosses">0</td></tr>
-            <tr><th>累计飞行时间</th><td id="recTime">0:00</td></tr>
-          </table>
-          <p class="sheet-note">记录保存在本机浏览器 清除站点数据会一并清空。</p>
-          <div class="sheet-actions">
-            <button class="btn ghost" id="btnClearRecords" type="button">清除记录</button>
+            </div></div>
           </div>
         </div>
       </article>
 
-      <article class="sheet" data-sheet="ranks">
+
+
+      <article class="sheet sheet-ranks" data-sheet="ranks">
         <header class="sheet-head">
           <h2>排行榜</h2>
           <button class="sheet-close" type="button" aria-label="关闭">关闭</button>
         </header>
-        <div class="sheet-body">
-          <p class="sheet-note" id="rankEnv">检测运行环境中…</p>
-          <nav class="rank-periods" aria-label="榜单周期">
-            <button class="rp on" data-period="all" type="button">总榜</button>
-            <button class="rp" data-period="week" type="button">周榜</button>
-            <button class="rp" data-period="month" type="button">月榜</button>
-            <button class="rp" data-period="day" type="button">日榜</button>
-          </nav>
-          <nav class="rank-tabs">
-            <button class="rt on" data-board="1" type="button">单局得分</button>
-            <button class="rt" data-board="4" type="button">单局波次</button>
-            <button class="rt" data-board="2" type="button">累计击落</button>
-            <button class="rt" data-board="3" type="button">累计时长</button>
-          </nav>
-          <div class="rank-list" id="rankList"><p class="rank-empty">正在读取…</p></div>
-          <p class="rank-mine" id="rankMine"></p>
-          <div class="sheet-actions">
-            <button class="btn ghost" id="btnRankRefresh" type="button">刷新榜单</button>
-          </div>
+        <div class="sheet-body rank-layout">
+          <section class="rank-panel" aria-label="排行榜">
+            <div class="rank-topline">
+              <p class="sheet-note" id="rankEnv">检测运行环境中…</p>
+              <button class="btn ghost rank-refresh" id="btnRankRefresh" type="button">刷新榜单</button>
+            </div>
+            <div class="rank-controls">
+              <nav class="rank-periods" aria-label="榜单周期">
+                <button class="rp on" data-period="all" type="button">总榜</button>
+                <button class="rp" data-period="week" type="button">周榜</button>
+                <button class="rp" data-period="month" type="button">月榜</button>
+                <button class="rp" data-period="day" type="button">日榜</button>
+              </nav>
+              <nav class="rank-tabs" aria-label="榜单类型">
+                <button class="rt on" data-board="1" type="button">单局得分</button>
+                <button class="rt" data-board="4" type="button">单局波次</button>
+                <button class="rt" data-board="2" type="button">累计击落</button>
+                <button class="rt" data-board="3" type="button">累计时长</button>
+              </nav>
+            </div>
+            <div class="rank-list" id="rankList"><p class="rank-empty">正在读取…</p></div>
+            <p class="rank-mine" id="rankMine"></p>
+          </section>
+          <aside class="record-panel" aria-label="个人战绩">
+            <div class="record-head"><h3>我的战绩</h3><span>仅保存在本机</span></div>
+            <div class="record-scroll">
+              <table class="result">
+                <tr><th>历史最高分</th><td id="recBest" class="accent">0</td></tr>
+                <tr><th>上一局得分</th><td id="lobbyLast">暂无记录</td></tr>
+                <tr><th>最高到达波次</th><td id="recWave">0</td></tr>
+                <tr><th>累计出勤</th><td id="recSorties">0 次</td></tr>
+                <tr><th>累计击落</th><td id="recKills">0</td></tr>
+                <tr><th>累计友机损失</th><td id="recLosses">0</td></tr>
+                <tr><th>累计飞行时间</th><td id="recTime">0:00</td></tr>
+              </table>
+              <p class="sheet-note">记录保存在本机浏览器 清除站点数据会一并清空。</p>
+              <div class="sheet-actions">
+                <button class="btn ghost" id="btnClearRecords" type="button">清除记录</button>
+              </div>
+            </div>
+          </aside>
         </div>
       </article>
 
@@ -916,31 +1078,31 @@
 <script src="lib/jsQR.js"></script>
 <script src="src/01-config.js?v=3.8.89"></script>
 <script src="src/02-utils.js"></script>
-<script src="src/03-textures.js"></script>
+<script src="src/03-textures.js?v=3.9.09"></script>
 <script src="src/04-audio.js"></script>
-<script src="src/05-world.js?v=3.9.08"></script>
-<script src="src/05b-map-registry.js?v=3.9.08"></script>
+<script src="src/05-world.js?v=3.9.11"></script>
+<script src="src/05b-map-registry.js?v=3.9.11"></script>
 <script src="src/05c-map-assets.js?v=3.8.74"></script>
-<script src="src/06-cockpit.js?v=3.9.05"></script>
-<script src="src/06b-mfd.js?v=3.9.05"></script>
+<script src="src/06-cockpit.js?v=3.9.09"></script>
+<script src="src/06b-mfd.js?v=3.9.09"></script>
 <script src="src/07-effects.js"></script>
 <script src="src/08-projectiles.js?v=3.8.88"></script>
 <script src="src/09-enemy.js?v=3.8.90"></script>
-<script src="src/10-player.js?v=3.8.90"></script>
-<script src="src/11-hud.js?v=3.9.05"></script>
-<script src="src/12-game.js?v=3.9.07"></script>
-<script src="src/13-lobby.js?v=3.9.06"></script>
+<script src="src/10-player.js?v=3.9.09"></script>
+<script src="src/11-hud.js?v=3.9.09"></script>
+<script src="src/12-game.js?v=3.9.11"></script>
+<script src="src/13-lobby.js?v=3.9.11"></script>
 <script src="src/14-toy.js?v=3.9.06"></script>
-<script src="src/15-touch.js?v=3.9.05"></script>
+<script src="src/15-touch.js?v=3.9.09"></script>
 <script src="src/16-trails.js"></script>
 <script src="src/17-devtools.js"></script>
-<script src="src/18-sea.js"></script>
+<script src="src/18-sea.js?v=3.9.09"></script>
 <script src="src/19-display.js"></script>
     <script src="src/20-lantest.js?v=3.9.04"></script>
     <script src="src/21-mp-room.js?v=3.9.06"></script>
 <script src="src/22-mp-qr.js?v=3.9.04"></script>
-    <script src="src/24-mp-battle.js?v=3.9.05"></script>
-    <script src="src/25-mp-tags.js?v=3.9.06"></script>
+    <script src="src/24-mp-battle.js?v=3.9.09"></script>
+    <script src="src/25-mp-tags.js?v=3.9.09"></script>
 <script src="src/26-mp-feed.js?v=3.8.86"></script>
 
 <script>

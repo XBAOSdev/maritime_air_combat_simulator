@@ -32,7 +32,7 @@
       '<rect width="96" height="96" rx="48" fill="#1f423b"/>' +
       '<circle cx="48" cy="38" r="16" fill="#b7d8cd"/>' +
       '<path d="M18 84c3-21 16-30 30-30s27 9 30 30" fill="#b7d8cd"/>' +
-      '<text x="76" y="24" font-size="15" text-anchor="middle" fill="#f2e3b5" font-family="sans-serif">' + ch + '</text></svg>';
+      '<text x="76" y="24" font-size="15" text-anchor="middle" fill="#f2e3b5" font-family="Noto Sans SC, sans-serif">' + ch + '</text></svg>';
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
 

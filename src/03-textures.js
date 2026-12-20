@@ -724,7 +724,7 @@
     g.beginPath(); g.moveTo(cx, cy - mh / 2); g.lineTo(cx, cy + mh / 2); g.stroke();
     g.beginPath(); g.moveTo(cx - mw / 2, cy); g.lineTo(cx + mw / 2, cy); g.stroke();
     g.fillStyle = 'rgba(120,255,170,0.9)';
-    g.font = 'bold ' + Math.round(h * 0.09) + 'px monospace';
+    g.font = 'bold ' + Math.round(h * 0.09) + 'px "Noto Sans SC", monospace';
     g.textAlign = 'center';
     g.fillText('RADAR', cx, cy - mh / 2 + h * 0.11);
 
@@ -760,11 +760,11 @@
       g.beginPath(); g.arc(dx, cy, 3.4, 0, TAU); g.fill();
 
       g.fillStyle = '#dae3ec';
-      g.font = 'bold ' + Math.round(h * 0.075) + 'px monospace';
+      g.font = 'bold ' + Math.round(h * 0.075) + 'px "Noto Sans SC", monospace';
       g.textAlign = 'center';
       g.fillText(label, dx, cy + r * 1.36);
       g.fillStyle = '#98a4b1';
-      g.font = Math.round(h * 0.06) + 'px monospace';
+      g.font = Math.round(h * 0.06) + 'px "Noto Sans SC", monospace';
       g.fillText(unit, dx, cy + r * 1.36 + h * 0.08);
     }
     dial(w * 0.17, 'SPEED', 'KM/H');
@@ -781,7 +781,7 @@
       g.lineWidth = 1.5;
       g.strokeRect(lx - w * 0.032, ly - h * 0.05, w * 0.064, h * 0.10);
       g.fillStyle = i === 0 ? '#ff9b7c' : '#98a4b1';
-      g.font = 'bold ' + Math.round(h * 0.055) + 'px monospace';
+      g.font = 'bold ' + Math.round(h * 0.055) + 'px "Noto Sans SC", monospace';
       g.textAlign = 'center';
       g.fillText(lamps[i], lx, ly + h * 0.022);
     }
