@@ -1896,8 +1896,9 @@
     },
 
     _fmtTime(sec) {
-      const m = Math.floor(sec / 60);
-      const s = Math.floor(sec % 60);
+      const total = Math.max(0, Math.floor(sec || 0));
+      const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+      if (h > 0) return h + ':' + U.pad(m, 2) + ':' + U.pad(s, 2);
       return m + ':' + U.pad(s, 2);
     },
 

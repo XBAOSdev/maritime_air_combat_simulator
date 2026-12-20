@@ -58,10 +58,12 @@
     try { window.localStorage.setItem(key, JSON.stringify(obj)); } catch (e) { /* 忽略 */ }
   }
 
+  /* 时长显示：不足 1 小时用 m:ss，满 1 小时改为 h:mm:ss；后端始终存秒，仅改显示。 */
   function fmtTime(sec) {
     const s = Math.max(0, Math.floor(sec || 0));
-    const m = Math.floor(s / 60);
-    return m + ':' + (s % 60 < 10 ? '0' : '') + (s % 60);
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+    if (h > 0) return h + ':' + (m < 10 ? '0' : '') + m + ':' + (ss < 10 ? '0' : '') + ss;
+    return m + ':' + (ss < 10 ? '0' : '') + ss;
   }
 
   const Lobby = {
@@ -734,10 +736,7 @@
     },
 
     _fmtRankValue(board, v) {
-      if (board === 3) {                       // 时长榜：秒 → m:ss
-        const s = Math.max(0, Math.floor(v || 0));
-        return Math.floor(s / 60) + ':' + (s % 60 < 10 ? '0' : '') + (s % 60);
-      }
+      if (board === 3) return fmtTime(v);      // 时长榜：秒 → m:ss 或 h:mm:ss
       if (board === 2) return AC.U.comma(v) + ' 架';
       if (board === 4) return '第 ' + v + ' 波';
       return AC.U.comma(v);

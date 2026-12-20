@@ -90,7 +90,7 @@
 
         <!-- 版本号与日期：语义化版本 vMAJOR.MINOR.PATCH_YYYY-MM-DD，钉在面板左上角。
              改版必须同步这里（规则见项目 MEMORY.md「版本号」一节）。 -->
-        <span class="lb-ver lb-ver-corner" id="lbVer">v3.9.11_2026-12-20</span>
+        <span class="lb-ver lb-ver-corner" id="lbVer">v3.9.12_2026-12-20</span>
         <div class="lb-profile" id="lbProfile" aria-label="当前玩家">
           <span class="lb-profile-name" id="lbProfileName" title="飞行员">飞行员</span>
           <span class="lb-profile-avatar"><img id="lbProfileAvatar" alt="" draggable="false"></span>
@@ -583,6 +583,7 @@
           <div class="set-group guide-group">
             <button class="set-group-head" type="button" aria-expanded="false"><span class="set-group-name">主仪表台</span><span class="set-group-hint">空速盘 雷达盘 高度盘 载荷</span><span class="set-caret" aria-hidden="true"></span></button>
             <div class="set-group-body"><div class="set-group-inner guide-content">
+                <figure class="guide-pic"><img class="guide-figure" src="assets/img/guide-shot-instruments.jpg" alt="主仪表台对准实机截图" width="760" height="428" loading="lazy"><figcaption>图 4 仪表台对准实拍：风挡下方是主仪表台，能看到空速盘、态势雷达盘、G 载荷条、高度盘、油门加力、武器余量和告警读数。</figcaption></figure>
               <dl class="keys">
                 <dt>空速盘</dt><dd>座舱左侧主仪表盘。显示当前空速，低于失速速度时进入告警颜色。</dd>
                 <dt>态势雷达盘</dt><dd>主仪表盘中央，航向向上，中心是本机，上方是机头方向。敌机、友机、来袭导弹用不同符号和颜色区分；联机模式下还会画出世界固定的空气墙和两处补给圈。</dd>
@@ -598,7 +599,7 @@
           <div class="set-group guide-group">
             <button class="set-group-head" type="button" aria-expanded="false"><span class="set-group-name">二层五联 MFD</span><span class="set-group-hint">姿态仪 RWR B 显 机体 友机</span><span class="set-caret" aria-hidden="true"></span></button>
             <div class="set-group-body"><div class="set-group-inner guide-content">
-              <figure class="guide-pic"><img class="guide-figure" src="assets/img/guide-shot-mfd.jpg" alt="二层五联 MFD 座舱实机截图" width="760" height="428" loading="lazy"><figcaption>图 4 座舱下视实机截图：驾驶杆上方横向排列五块 MFD，从左到右是姿态仪、RWR、B 型显示器与侦察吊舱、机体状态或目标页、友机状态。</figcaption></figure>
+              <figure class="guide-pic"><img class="guide-figure" src="assets/img/guide-shot-mfd-close.jpg" alt="二层五联 MFD 局部实机截图" width="760" height="180" loading="lazy"><figcaption>图 5 二层五联 MFD 局部实拍：从左到右五块屏分别是姿态仪、RWR、B 型显示器与侦察吊舱、机体状态或目标页、友机状态。</figcaption></figure>
               <dl class="keys">
                 <dt>姿态仪</dt><dd>最左侧方屏。用人工地平线、俯仰刻度和坡度刻度显示飞机相对天地线的姿态，是俯仰梯之外的独立备份。</dd>
                 <dt>RWR 雷达告警</dt><dd>左起第二块屏。用方位、符号和威胁强度显示雷达照射与导弹来袭方向，帮助判断该往哪边规避。</dd>
@@ -611,6 +612,7 @@
           <div class="set-group guide-group">
             <button class="set-group-head" type="button" aria-expanded="false"><span class="set-group-name">告警与态势标记</span><span class="set-group-hint">导弹逼近 锁定 失速 雷达与补给</span><span class="set-caret" aria-hidden="true"></span></button>
             <div class="set-group-body"><div class="set-group-inner guide-content">
+                <figure class="guide-pic"><img class="guide-figure" src="assets/img/guide-shot-radar.jpg" alt="仪表台放大实机截图，左侧为主态势雷达" width="760" height="428" loading="lazy"><figcaption>图 6 仪表台放大实拍：左侧蓝色圆盘是主态势雷达，周围是武器、能量和告警读数。导弹逼近、锁定、失速和机炮过热等告警会同时出现在风挡提示层。</figcaption></figure>
               <dl class="keys">
                 <dt>导弹逼近告警</dt><dd>来袭导弹进入威胁范围时触发声音、屏幕边缘与对应方向的红色标记。立即释放干扰弹并做大机动、俯冲或转向脱离。</dd>
                 <dt>敌方锁定告警</dt><dd>有敌机或防空系统正在照射你时，四角告警和 HUD 告警文字会亮起；被锁定越久越危险，尽快转向或俯冲切断照射。</dd>
@@ -626,7 +628,7 @@
           <div class="set-group guide-group">
             <button class="set-group-head" type="button" aria-expanded="false"><span class="set-group-name">创建房间与邀请好友</span><span class="set-group-hint">房主 邀请码 二维码 应答码</span><span class="set-caret" aria-hidden="true"></span></button>
             <div class="set-group-body"><div class="set-group-inner guide-content">
-              <figure class="guide-pic"><img class="guide-figure" src="assets/img/guide-shot-mp-demo.jpg" alt="联机模拟演示页的房主邀请实机截图" width="760" height="428" loading="lazy"><figcaption>图 5 联机模拟演示页实拍：为了不展示真实邀请码和二维码，这里使用独立演示页的房主邀请步骤。图中的邀请码和二维码只包含彩蛋占位文本，不连接网络，也不会泄露真实房间信息。</figcaption></figure>
+              <figure class="guide-pic"><img class="guide-figure" src="assets/img/guide-shot-mp-demo.jpg" alt="联机模拟演示页的房主邀请实机截图" width="760" height="428" loading="lazy"><figcaption>图 7 联机模拟演示页实拍：为了不展示真实邀请码和二维码，这里使用独立演示页的房主邀请步骤。图中的邀请码和二维码只包含彩蛋占位文本，不连接网络，也不会泄露真实房间信息。</figcaption></figure>
               <ol class="guide-steps">
                 <li>在主菜单选择「开始任务」，切到「多人游戏」，点「创建房间」。等待房间建立后可在右侧调整地图、时长、昼夜、A/B 阵营 AI 数量和所有人的阵营。</li>
                 <li>点房间玩家列表右上角的「＋ 邀请玩家」。等待几秒生成邀请码和对应二维码，两种方式任选其一，效果相同。</li>
@@ -651,7 +653,7 @@
           <div class="set-group guide-group">
             <button class="set-group-head" type="button" aria-expanded="false"><span class="set-group-name">选择阵营与开始战斗</span><span class="set-group-hint">房间列表 地图 部署 补给</span><span class="set-caret" aria-hidden="true"></span></button>
             <div class="set-group-body"><div class="set-group-inner guide-content">
-                <figure class="guide-pic"><img class="guide-figure" src="assets/img/guide-shot-mp-room.jpg" alt="联机房间设置实机截图" width="760" height="428" loading="lazy"><figcaption>图 6 联机房间实机截图：左侧是带头像的玩家列表和阵营选择，右侧可调整对局时长、AI 数量、地图和昼夜。房主可把玩家调到 A 方或 B 方。</figcaption></figure>
+                <figure class="guide-pic"><img class="guide-figure" src="assets/img/guide-shot-mp-room.jpg" alt="联机房间设置实机截图" width="760" height="428" loading="lazy"><figcaption>图 8 联机房间实机截图：左侧是带头像的玩家列表和阵营选择，右侧可调整对局时长、AI 数量、地图和昼夜。房主可把玩家调到 A 方或 B 方。</figcaption></figure>
               <ol class="guide-steps">
                 <li>房间左侧是玩家列表，显示头像、昵称、编号、房主或访客标记和所属阵营。房主可以把任意玩家调到 A 方或 B 方，也可以移出访客。</li>
                 <li>房主在右侧选择地图：新月湾、海岸线 Blender 高清模型、海岸线旧版。设置对局时长、A/B 阵营 AI 数量、日间或夜间。两边阵营都至少要有一架飞机才能开始。</li>
@@ -758,8 +760,8 @@
             <div class="rank-controls">
               <nav class="rank-periods" aria-label="榜单周期">
                 <button class="rp on" data-period="all" type="button">总榜</button>
-                <button class="rp" data-period="week" type="button">周榜</button>
                 <button class="rp" data-period="month" type="button">月榜</button>
+                <button class="rp" data-period="week" type="button">周榜</button>
                 <button class="rp" data-period="day" type="button">日榜</button>
               </nav>
               <nav class="rank-tabs" aria-label="榜单类型">
@@ -1090,8 +1092,8 @@
 <script src="src/09-enemy.js?v=3.8.90"></script>
 <script src="src/10-player.js?v=3.9.09"></script>
 <script src="src/11-hud.js?v=3.9.09"></script>
-<script src="src/12-game.js?v=3.9.11"></script>
-<script src="src/13-lobby.js?v=3.9.11"></script>
+<script src="src/12-game.js?v=3.9.12"></script>
+<script src="src/13-lobby.js?v=3.9.12"></script>
 <script src="src/14-toy.js?v=3.9.06"></script>
 <script src="src/15-touch.js?v=3.9.09"></script>
 <script src="src/16-trails.js"></script>
