@@ -380,7 +380,10 @@
     var pid = p.pid;
     S.links[pid] = p;
     S.pending = null;
-    S.room.players.push({ id: pid, name: p.name, avatar: p.avatar || '', role: 'guest', faction: 'A' });
+    /* 默认按入队顺序交替阵营：新访客与列表上一名玩家的阵营相反（房主 A → 访客 B → 访客 A…）。房主仍可在设置里调整。 */
+    var _lastFaction = (S.room.players.length && S.room.players[S.room.players.length - 1].faction) || 'A';
+    var _newFaction = _lastFaction === 'A' ? 'B' : 'A';
+    S.room.players.push({ id: pid, name: p.name, avatar: p.avatar || '', role: 'guest', faction: _newFaction });
     S.room.rev++;
     /* 先给新访客一份带 you 的完整快照，再给原有访客广播不含新人的旧列表？不，大家都要完整列表。 */
     sendRoomTo(p, pid);
@@ -562,6 +565,8 @@
       if (AC.MP && AC.MP.Battle && AC.MP.Battle.onDeploySignal) AC.MP.Battle.onDeploySignal(msg);
     } else if (msg.t === 'mp-end') {
       if (AC.MP && AC.MP.Battle && AC.MP.Battle.onEndMessage) AC.MP.Battle.onEndMessage(msg);
+    } else if (msg.t === 'mp-return-room') {
+      if (AC.MP && AC.MP.Battle && AC.MP.Battle.onReturnToRoom) AC.MP.Battle.onReturnToRoom(msg);
     } else if (msg.t === 'mp-start') {
       if (AC.MP && AC.MP.Battle && AC.MP.Battle.startGuest) AC.MP.Battle.startGuest(msg);
     } else if (msg.t === 'start') {

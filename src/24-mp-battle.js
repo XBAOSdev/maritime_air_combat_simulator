@@ -702,7 +702,7 @@
       });
       document.getElementById('mpMenuEnd').addEventListener('click', function () {
         if (B.role !== 'host' || !B.active) return;
-        confirmAction('确定结束本局？所有玩家将进入结算。').then(function (ok) { if (!ok || !B.active || B.role !== 'host') return; toggleMenu(false, true); hostEndMatch(); });
+        confirmAction('确定结束本局并返回联机设置？所有玩家会回到房间设置，可以调整后再开一局。').then(function (ok) { if (!ok || !B.active || B.role !== 'host') return; toggleMenu(false, true); hostReturnToRoom(); });
       });
       document.getElementById('mpMenuLeave').addEventListener('click', function () {
         confirmAction('确定离开房间？对局会直接结束。').then(function (ok) { if (ok && B.active) leaveOriginalToRoom(''); });
@@ -1090,6 +1090,40 @@
     return true;
   }
 
+  /* 房间保留连接，仅退出本局并回到联机设置。房主菜单的“结束本局”和结算页的“返回房间”都走这里。 */
+  function resetBattleForRoom() {
+    B.active = false; B.menuOpen = false; B.scoreboard = false; B.phase = 'room'; B.deploying = false; B.respawning = false;
+    releasePointerControl(); clearProxies(); if (AC.MP && AC.MP.Feed) AC.MP.Feed.clear();
+    if (AC.MP && AC.MP.Tags) AC.MP.Tags.clear();
+    if (AC.Audio && AC.Audio.stopEngine) AC.Audio.stopEngine();
+    hideDeployScreens(); clearHostWeaponVisuals();
+    var mm = document.getElementById('mpMatchMenu'); if (mm) mm.classList.add('hidden');
+    var er = document.getElementById('mpEndResult'); if (er) er.classList.add('hidden');
+    var sb = document.getElementById('mpScoreboard'); if (sb) sb.classList.add('hidden');
+    var rp = document.getElementById('mpRespawn'); if (rp) rp.style.display = 'none';
+    var tp = document.getElementById('mpTopTimer'); if (tp) tp.style.display = 'none';
+    var tw = document.getElementById('mpThreatWarn'); if (tw) tw.style.display = 'none';
+    var fb = document.getElementById('mpFeed'); if (fb) fb.classList.add('hidden');
+    document.body.classList.remove('mp-battle-on');
+    var S = sec(); if (S) { S.matchActive = false; S.midInvite = false; }
+    if (AC.Game) {
+      AC.Game._mpBattle = null; AC.Game._pullArmed = false;
+      try { AC.Game.quitToMenu(); AC.Game.openModeSelect(); } catch (e1) {}
+      try { if (AC.Display && AC.Display.enterTask) AC.Display.enterTask(); } catch (e2) {}
+    }
+    if (AC.MP && AC.MP.showRoomPage) AC.MP.showRoomPage();
+  }
+  function hostReturnToRoom() {
+    if (!B.active || B.role !== 'host') return;
+    var S = sec(); var msg = { t: 'mp-return-room' }; var raw = JSON.stringify(msg);
+    if (S && S.links) for (var pid in S.links) if (Object.prototype.hasOwnProperty.call(S.links, pid)) {
+      if (AC.MP && AC.MP._sendToPeer) { try { AC.MP._sendToPeer(pid, msg); } catch (e0) {} }
+      var lk = S.links[pid]; if (lk && lk.fast && lk.fast.readyState === 'open') { try { lk.fast.send(raw); } catch (e1) {} }
+    }
+    resetBattleForRoom();
+  }
+  function onReturnToRoom() { if (!B.active) return; resetBattleForRoom(); }
+
   /* 第 141 轮：房主结束本局 → 原版对局结束，各端显示简化个人结算并调用 reportMp（只报累计击落+时长）。 */
   function hostEndMatch() {
     if (!B.active || B.role !== 'host') return;
@@ -1133,10 +1167,13 @@
     if (!res) {
       res = document.createElement('section'); res.id = 'mpEndResult'; res.className = 'mp-result';
       var ui = document.getElementById('ui'); if (ui) ui.appendChild(res);
-      res.innerHTML = '<div class="mp-result-card"><h1>战斗结束</h1><div class="mp-result-sub" id="mpEndSub"></div><div class="mp-result-stats"><div class="mp-rrow"><span>本局得分</span><b id="mpEndScore">0</b></div><div class="mp-rrow"><span>本局击落</span><b id="mpEndKills">0 架</b></div><div class="mp-rrow"><span>本局阵亡</span><b id="mpEndDeaths">0 次</b></div><div class="mp-rrow"><span>本局游玩时长</span><b id="mpEndTime">0:00</b></div></div><p class="mp-result-note" id="mpResultNote">联机得分不计入排行榜；累计击落与飞行时长已通过 reportMp 尝试计入累计榜。访客命中经房主结算，访客击落由房主计入并随快照下发。</p><div class="mp-result-table" id="mpResultTable"></div><div class="mp-result-btns"><button class="btn primary" id="mpEndReturn" type="button">返回大厅</button></div></div>';
+      res.innerHTML = '<div class="mp-result-card"><h1>战斗结束</h1><div class="mp-result-sub" id="mpEndSub"></div><div class="mp-result-stats"><div class="mp-rrow"><span>本局得分</span><b id="mpEndScore">0</b></div><div class="mp-rrow"><span>本局击落</span><b id="mpEndKills">0 架</b></div><div class="mp-rrow"><span>本局阵亡</span><b id="mpEndDeaths">0 次</b></div><div class="mp-rrow"><span>本局游玩时长</span><b id="mpEndTime">0:00</b></div></div><p class="mp-result-note" id="mpEndWait" style="display:none">等待房主开始下一局，或点击返回大厅离开房间。</p><p class="mp-result-note" id="mpResultNote">联机得分不计入排行榜；累计击落与飞行时长已通过 reportMp 尝试计入累计榜。访客命中经房主结算，访客击落由房主计入并随快照下发。</p><div class="mp-result-table" id="mpResultTable"></div><div class="mp-result-btns"><button class="btn primary" id="mpEndReturnRoom" type="button">返回房间</button><button class="btn ghost" id="mpEndReturn" type="button">返回大厅</button></div></div>';
+      document.getElementById('mpEndReturnRoom').addEventListener('click', function () { res.classList.add('hidden'); hostReturnToRoom(); });
       document.getElementById('mpEndReturn').addEventListener('click', function () { res.classList.add('hidden'); leaveOriginalToRoom(''); });
     }
     res.classList.remove('hidden');
+    var _rrBtn = document.getElementById('mpEndReturnRoom'); if (_rrBtn) _rrBtn.style.display = B.role === 'host' ? '' : 'none';
+    var _waitNote = document.getElementById('mpEndWait'); if (_waitNote) _waitNote.style.display = B.role === 'host' ? 'none' : '';
     document.getElementById('mpEndSub').textContent = reason || '';
     var _note = document.getElementById('mpResultNote'); if (_note) _note.textContent = _rankBlocked ? '已开启「数据不上榜」，本局成绩仅保存在本机，不会上传排行榜。' : '联机得分不计入排行榜；累计击落与飞行时长已通过 reportMp 尝试计入累计榜。访客命中经房主结算，访客击落由房主计入并随快照下发。';
     document.getElementById('mpEndScore').textContent = String(score);
@@ -1500,6 +1537,6 @@
   B.onLocalDeath = onLocalDeath; B.onDeathTimer = onDeathTimer; B.onPointerLockLost = onPointerLockLost; B.onEnemyKilled = onEnemyKilled; B.onAllyKilled = onAllyKilled; B.noteAttacker = noteAttacker; B.noteGameDamage = noteGameDamage; B.noteDamageActor = noteDamageActor;
   AC.MP.Battle = {
     isActive: isActive, state: state, _applyHostWeaponVisuals: applyHostWeaponVisuals, _applyGhostFlares: applyHostFlareVisuals, startHost: startHost, startGuest: startGuest,
-    update: update, leaveToRoom: leaveOriginalToRoom, onLocalDeath: onLocalDeath, onDeathTimer: onDeathTimer, onEndMessage: onEndMessage, onGuestLeft: onGuestLeft, onMidGuest: onMidGuest, onPointerLockLost: onPointerLockLost, maskCiwsBullets: maskCiwsBullets, isInputBlocked: isInputBlocked, onDeploySignal: onDeploySignal, onMenuKey: onMenuKey, applyGhostFlares: applyHostFlareVisuals, onEnemyKilled: onEnemyKilled, onAllyKilled: onAllyKilled, noteAttacker: noteAttacker
+    update: update, leaveToRoom: leaveOriginalToRoom, onLocalDeath: onLocalDeath, onDeathTimer: onDeathTimer, onEndMessage: onEndMessage, onGuestLeft: onGuestLeft, onMidGuest: onMidGuest, onReturnToRoom: onReturnToRoom, onPointerLockLost: onPointerLockLost, maskCiwsBullets: maskCiwsBullets, isInputBlocked: isInputBlocked, onDeploySignal: onDeploySignal, onMenuKey: onMenuKey, applyGhostFlares: applyHostFlareVisuals, onEnemyKilled: onEnemyKilled, onAllyKilled: onAllyKilled, noteAttacker: noteAttacker
   };
 })(window.AC = window.AC || {});
