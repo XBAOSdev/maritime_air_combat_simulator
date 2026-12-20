@@ -40,7 +40,8 @@
   function collectPlayerThreatInfo() {
     var out = { lockId: '', mslIds: [] };
     try {
-      if (AC.Player && AC.Player.locked && AC.Player.lockTarget) { var lid = playerTargetId(AC.Player.lockTarget); if (lid && lid !== B.selfId) out.lockId = lid; }
+      if (!AC.Player || !AC.Player.alive || AC.Player.dying) return out;
+      if (AC.Player.locked && AC.Player.lockTarget) { var lid = playerTargetId(AC.Player.lockTarget); if (lid && lid !== B.selfId) out.lockId = lid; }
       if (AC.Projectiles && AC.Projectiles.missiles) for (var i = 0; i < AC.Projectiles.missiles.length; i++) { var m = AC.Projectiles.missiles[i]; if (!m.active || m.owner !== 'player') continue; var tid = playerTargetId(m.target); if (tid && tid !== B.selfId) out.mslIds.push(tid); }
     } catch (e) {}
     return out;
@@ -87,6 +88,8 @@
     a.dir.set(0, 0, -1).applyQuaternion(_qi);
     a.roll = 0; a._latTarget = 0;
     if (!a._netTargetQ) a._netTargetQ = new THREE.Quaternion();
+    if (a._lastNetQ) { var _ndot = Math.max(-1, Math.min(1, Math.abs(a._lastNetQ.dot(_qi)))); var _nang = 2 * Math.acos(_ndot); a.angularActivity = Math.max(0, Math.min(2.4, _nang * 15 * 0.45)); } else a.angularActivity = 0;
+    if (!a._lastNetQ) a._lastNetQ = _qi.clone(); else a._lastNetQ.copy(_qi);
     a._netTargetQ.copy(_qi);
     if (a._quat) a._quat.copy(_qi);
     if (!a._netInit) { a._netInit = true; a.mesh.position.set(st.x, st.y, st.z); a.mesh.quaternion.copy(_qi); }
@@ -120,6 +123,8 @@
 
   function onGuestLeft(id) {
     if (!id) return;
+    if (B._playerThreats) delete B._playerThreats[id];
+    if (B.remoteShots) delete B.remoteShots[id];
     if (B.role === 'host' && B._feedJoined && B._feedJoined[id]) { var _lp = feedPlayer(id); feedPush({ k: 'leave', pn: _lp.n, pt: _lp.t }); }
     var idk = B.pidIdentity[id];
     if (idk) B.records[idk] = { time: B.timeBy[id] || 0, kills: B.killsBy[id] || 0, deaths: B.deathsBy[id] || 0, score: B.scoreBy[id] || 0, faction: B.pidFaction[id] || 'A', name: B.names[id] || '', avatar: B.avatars[id] || '', savedAt: Date.now() };
@@ -280,6 +285,7 @@
             if (isFinite(rtt)) { B.rtt[id] = B.rtt[id] ? (B.rtt[id] * 0.6 + rtt * 0.4) : rtt; B.lats[id] = Math.round(B.rtt[id]); }
             return;
           }
+          if (m.t === 'mpscuttle') { onGuestScuttle(id); return; }
           if (m.t === 'mphit') { handleRemoteHit(id, m); return; }
           if (m.t !== 'mpp') return;
           B.recv = (B.recv || 0) + 1;
@@ -331,7 +337,7 @@
     }
     var npcs = [];
     var G = AC.Game; if (G && G.enemies && G.allies) {
-      function pushNpc(a) { if (!a || !a.mesh) return; npcs.push([a.uid, a._mpTeam || (a.isAlly ? 'A' : 'B'), r1(a.x), r1(a.y), r1(a.z), r3(a.dir.x), r3(a.dir.y), r3(a.dir.z), r1(a.speed || 0), Math.round(a.health), a.alive ? 1 : 0]); }
+      function pushNpc(a) { if (!a || !a.mesh || a.mpProxy) return; npcs.push([a.uid, a._mpTeam || (a.isAlly ? 'A' : 'B'), r1(a.x), r1(a.y), r1(a.z), r3(a.dir.x), r3(a.dir.y), r3(a.dir.z), r1(a.speed || 0), Math.round(a.health), a.alive ? 1 : 0]); }
       for (var ei = 0; ei < G.enemies.length; ei++) pushNpc(G.enemies[ei]);
       for (var ai = 0; ai < G.allies.length; ai++) pushNpc(G.allies[ai]);
     }
@@ -350,6 +356,7 @@
       if (_rs.f) for (var _rf = 0; _rf < _rs.f.length; _rf++) { var _rfa = _rs.f[_rf]; if (!Array.isArray(_rfa)) continue; var _rfc = _rfa.slice(); _rfc[5] = _rId; _gfl.push(_rfc); if (_fl.length < 140) _fl.push(_rfc); }
     }
     applyHostWeaponVisuals(_gbl.slice(0, 420), _gms.slice(0, 12));
+    if (AC.Projectiles) AC.Projectiles.foreignFlares = _gfl;
     if (_gfl.length) applyHostFlareVisuals(_gfl.slice(0, 180)); else if (B._ghostFlareItems && B._ghostFlareItems.length) applyHostFlareVisuals([]);
     /* 第 164 轮：威胁提示同时覆盖 AI 与玩家之间的锁定、导弹。访客上报自己的锁定目标与玩家导弹目标，房主汇总后按受害者广播。 */
     var _threatBy = {}; B._threatBy = _threatBy; _threatBy.host = { locked: false, incoming: 0 };
@@ -362,11 +369,15 @@
       }
       _threatBy[_tid2] = { locked: _lk, incoming: _inc };
     }
+    function aliveActorForThreat(id) {
+      if (id === 'host') return !!(AC.Player && AC.Player.alive && !AC.Player.dying);
+      var pa = B.proxies[id]; return !!(pa && pa.alive !== false && !pa.dying && pa.health > 0);
+    }
     function addPlayerThreat(shooterId, info) {
-      if (!info) return; var lt = info.lockId;
-      if (lt && (lt === 'host' || B.proxies[lt]) && lt !== shooterId) { if (!_threatBy[lt]) _threatBy[lt] = { locked: false, incoming: 0 }; _threatBy[lt].locked = true; }
+      if (!info || !aliveActorForThreat(shooterId)) return; var lt = info.lockId;
+      if (lt && (lt === 'host' || B.proxies[lt]) && lt !== shooterId && aliveActorForThreat(lt)) { if (!_threatBy[lt]) _threatBy[lt] = { locked: false, incoming: 0 }; _threatBy[lt].locked = true; }
       var arr = info.mslIds || [];
-      for (var _t = 0; _t < arr.length; _t++) { var tid = arr[_t]; if (tid === shooterId || !(tid === 'host' || B.proxies[tid])) continue; if (!_threatBy[tid]) _threatBy[tid] = { locked: false, incoming: 0 }; _threatBy[tid].incoming++; }
+      for (var _t = 0; _t < arr.length; _t++) { var tid = arr[_t]; if (tid === shooterId || !(tid === 'host' || B.proxies[tid]) || !aliveActorForThreat(tid)) continue; if (!_threatBy[tid]) _threatBy[tid] = { locked: false, incoming: 0 }; _threatBy[tid].incoming++; }
     }
     addPlayerThreat('host', collectPlayerThreatInfo());
     for (var _ptid in B._playerThreats) if (Object.prototype.hasOwnProperty.call(B._playerThreats, _ptid)) addPlayerThreat(_ptid, B._playerThreats[_ptid]);
@@ -400,7 +411,7 @@
       if (m.players || m.npcs || m.missiles) B._mapSnap = m;
       if (m.ciwsPos) B._deployCiws = m.ciwsPos;
       if (m.bullets || m.missiles) applyHostWeaponVisuals(m.bullets || [], m.missiles || []);
-      if (m.flares) applyHostFlareVisuals(m.flares);
+      if (m.flares) { applyHostFlareVisuals(m.flares); if (AC.Projectiles) AC.Projectiles.foreignFlares = m.flares.filter(function (f) { return f && f[5] !== B.selfId; }); }
       if (m.feed) { for (var _fi = 0; _fi < m.feed.length; _fi++) { var _fe = m.feed[_fi]; if (_fe && _fe.id > (B._feedLastId || 0)) { B._feedLastId = _fe.id; if (AC.MP && AC.MP.Feed) AC.MP.Feed.add(_fe); } } }
       if (m.threat && m.threat[B.selfId]) { B.locked = !!m.threat[B.selfId].locked; B.incoming = (m.threat[B.selfId].incoming || 0) > 0; } else { B.locked = false; B.incoming = false; }
       updateThreatHud();
@@ -689,12 +700,14 @@
       el.innerHTML = '<div class="mp-menucard"><header><h2>联机菜单</h2><span class="mp-menu-sub">对局进行中，不暂停</span></header>' +
         '<div class="mp-menuinfo" id="mpMenuInfo"></div>' +
         '<div class="mp-menubtns"><button class="btn primary" id="mpMenuResume" type="button">继续战斗</button>' +
+        '<button class="btn" id="mpMenuRedeploy" type="button">重新部署</button>' +
         '<button class="btn" id="mpMenuInvite" type="button">邀请玩家</button>' +
         '<button class="btn" id="mpMenuEnd" type="button">结束本局</button>' +
         '<button class="btn ghost" id="mpMenuLeave" type="button">离开房间</button></div></div>';
       ui.appendChild(el);
       el.addEventListener('click', function (e) { if (e.target === el) toggleMenu(false); });
       document.getElementById('mpMenuResume').addEventListener('click', function () { toggleMenu(false); });
+      document.getElementById('mpMenuRedeploy').addEventListener('click', function () { if (!B.active) return; toggleMenu(false, true); scuttleSelf(); });
       document.getElementById('mpMenuInvite').addEventListener('click', function () {
         if (B.role !== 'host' || !B.active) return;
         toggleMenu(false, true);   /* 局内邀请需要鼠标点击复制，关闭菜单时绝不能重新锁定鼠标 */
@@ -754,6 +767,42 @@
     if (B.menuOpen) { toggleMenu(false, B.phase === 'deploy' || B.phase === 'loading'); return; }
     if (B.phase === 'deploy' || B.phase === 'playing') toggleMenu(true);
   }
+  function explodeScuttledProxy(proxy, id) {
+    if (!proxy) return;
+    try { if (AC.Effects && AC.Effects.explosion) AC.Effects.explosion({ x: proxy.x, y: proxy.y, z: proxy.z }, 1.5, { warm: 1.0 }); } catch (e) {}
+    proxy.alive = false; proxy.dying = true; proxy.health = 0; if (proxy.mesh) proxy.mesh.visible = false;
+  }
+  function onGuestScuttle(id) {
+    if (!B.active || B.role !== 'host' || !id) return;
+    var p = B.proxies[id]; if (!p) return;
+    explodeScuttledProxy(p, id);
+    var S = sec(); if (S && S.links) for (var pid in S.links) if (Object.prototype.hasOwnProperty.call(S.links, pid)) { if (AC.MP && AC.MP._sendToPeer) { try { AC.MP._sendToPeer(pid, { t: 'mp-scuttle', id: id }); } catch (e) {} } }
+  }
+  function onScuttle(msg) {
+    if (!B.active || !msg || !msg.id || msg.id === B.selfId) return;
+    var p = B.proxies[msg.id]; if (!p) return;
+    explodeScuttledProxy(p, msg.id);
+  }
+  function forceDeployFromScuttle() {
+    if (!B.active) return;
+    releasePointerControl(); setLocalUndeployed();
+    B.phase = 'deploy'; B.deploying = true; B.deploySelected = myTeam(); B.deployCooldownUntil = 0; B.respawning = false; B.menuOpen = false;
+    ensureDeployUI();
+    var l = document.getElementById('mpLoading'); if (l) l.classList.add('hidden');
+    var d = document.getElementById('mpDeploy'); if (d) { d.classList.remove('hidden'); d.classList.remove('mp-deploy-leaving'); }
+    var mm = document.getElementById('mpMatchMenu'); if (mm) mm.classList.add('hidden');
+    document.body.classList.add('mp-deploy-on'); document.body.classList.add('mp-battle-on');
+    try { if (AC.Game) { AC.Game._pullArmed = false; if (AC.Game.setState) AC.Game.setState('playing'); } } catch (e) {}
+    updateDeployButtons(); updateTimerHud(); B._deployTick = 0; try { drawDeployMap(true); } catch (e2) {}
+  }
+  function scuttleSelf() {
+    if (!B.active || B.phase !== 'playing') return;
+    if (B.role === 'host') {
+      var S = sec(); if (S && S.links) for (var pid in S.links) if (Object.prototype.hasOwnProperty.call(S.links, pid)) { if (AC.MP && AC.MP._sendToPeer) { try { AC.MP._sendToPeer(pid, { t: 'mp-scuttle', id: 'host' }); } catch (e) {} } }
+    } else { var S0 = sec(); if (S0) { try { if (S0.hostLink && S0.hostLink.fast && S0.hostLink.fast.readyState === 'open') S0.hostLink.fast.send(JSON.stringify({ t: 'mpscuttle' })); } catch (e2) {} } }
+    forceDeployFromScuttle();
+  }
+
   function toggleMenu(on, keepUnlocked) {
     if (!B.active) return;
     B.menuOpen = !!on; ensureMenu();
@@ -1537,6 +1586,6 @@
   B.onLocalDeath = onLocalDeath; B.onDeathTimer = onDeathTimer; B.onPointerLockLost = onPointerLockLost; B.onEnemyKilled = onEnemyKilled; B.onAllyKilled = onAllyKilled; B.noteAttacker = noteAttacker; B.noteGameDamage = noteGameDamage; B.noteDamageActor = noteDamageActor;
   AC.MP.Battle = {
     isActive: isActive, state: state, _applyHostWeaponVisuals: applyHostWeaponVisuals, _applyGhostFlares: applyHostFlareVisuals, startHost: startHost, startGuest: startGuest,
-    update: update, leaveToRoom: leaveOriginalToRoom, onLocalDeath: onLocalDeath, onDeathTimer: onDeathTimer, onEndMessage: onEndMessage, onGuestLeft: onGuestLeft, onMidGuest: onMidGuest, onReturnToRoom: onReturnToRoom, onPointerLockLost: onPointerLockLost, maskCiwsBullets: maskCiwsBullets, isInputBlocked: isInputBlocked, onDeploySignal: onDeploySignal, onMenuKey: onMenuKey, applyGhostFlares: applyHostFlareVisuals, onEnemyKilled: onEnemyKilled, onAllyKilled: onAllyKilled, noteAttacker: noteAttacker
+    update: update, leaveToRoom: leaveOriginalToRoom, onLocalDeath: onLocalDeath, onDeathTimer: onDeathTimer, onEndMessage: onEndMessage, onGuestLeft: onGuestLeft, onMidGuest: onMidGuest, onReturnToRoom: onReturnToRoom, onScuttle: onScuttle, onPointerLockLost: onPointerLockLost, maskCiwsBullets: maskCiwsBullets, isInputBlocked: isInputBlocked, onDeploySignal: onDeploySignal, onMenuKey: onMenuKey, applyGhostFlares: applyHostFlareVisuals, onEnemyKilled: onEnemyKilled, onAllyKilled: onAllyKilled, noteAttacker: noteAttacker
   };
 })(window.AC = window.AC || {});

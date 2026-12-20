@@ -204,7 +204,7 @@
     if (!S) return;
     var st = S.room.settings, h = isHost();
     if (document.activeElement !== els.duration) els.duration.value = String(st.durationIndex);
-    els.durationVal.textContent = durationLabel(st.durationIndex);
+    if (els.durationVal) els.durationVal.textContent = durationLabel(st.durationIndex);
     if (document.activeElement !== els.aiA) els.aiA.value = String(st.aiA);
     if (document.activeElement !== els.aiB) els.aiB.value = String(st.aiB);
     els.aiA.disabled = !h; els.aiB.disabled = !h; els.duration.disabled = !h;
@@ -567,6 +567,8 @@
       if (AC.MP && AC.MP.Battle && AC.MP.Battle.onEndMessage) AC.MP.Battle.onEndMessage(msg);
     } else if (msg.t === 'mp-return-room') {
       if (AC.MP && AC.MP.Battle && AC.MP.Battle.onReturnToRoom) AC.MP.Battle.onReturnToRoom(msg);
+    } else if (msg.t === 'mp-scuttle') {
+      if (AC.MP && AC.MP.Battle && AC.MP.Battle.onScuttle) AC.MP.Battle.onScuttle(msg);
     } else if (msg.t === 'mp-start') {
       if (AC.MP && AC.MP.Battle && AC.MP.Battle.startGuest) AC.MP.Battle.startGuest(msg);
     } else if (msg.t === 'start') {
@@ -902,7 +904,7 @@
     if (!S || S.role !== 'host') return;
     var v = Number(els.duration.value);
     if (!isFinite(v) || Math.floor(v) !== v || v < 0 || v > 3) return;
-    els.durationVal.textContent = durationLabel(v);
+    if (els.durationVal) els.durationVal.textContent = durationLabel(v);
     if (S.room.settings.durationIndex !== v) {
       S.room.settings.durationIndex = v; S.room.rev++; broadcastRoom();
     }

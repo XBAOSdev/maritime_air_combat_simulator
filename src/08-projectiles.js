@@ -111,6 +111,8 @@
     missilesAlive: 0,
     flares: [],
     flaresAlive: 0,
+    /* 联机：由 24-mp-battle 每帧从快照写入的其他玩家/房主的干扰弹，格式 [x,y,z,redFlag,scale,owner]。只用于红外诱饵判定。 */
+    foreignFlares: [],
 
     matPlayer: null,
     matEnemy: null,
@@ -634,6 +636,18 @@
         const md2 = mx * mx + my * my + mz * mz;
         if (md2 < bestD) { bestD = md2; best = f; }
       }
+      var ff = this.foreignFlares || [];
+      for (let i = 0; i < ff.length; i++) {
+        const f = ff[i]; if (!f || f.length < 4) continue;
+        const side = f[3] === 1 ? 'red' : 'blue'; if (side !== wantSide) continue;
+        const fx = f[0], fy = f[1], fz = f[2];
+        const tx = fx - target.x, ty = fy - target.y, tz = fz - target.z;
+        if (tx * tx + ty * ty + tz * tz >= lure2) continue;
+        count++;
+        const mx = fx - m.x, my = fy - m.y, mz = fz - m.z;
+        const md2 = mx * mx + my * my + mz * mz;
+        if (md2 < bestD) { bestD = md2; best = { x: fx, y: fy, z: fz }; }
+      }
       return { flare: best, count: count };
     },
 
@@ -682,7 +696,9 @@
       const dec = this._findDecoy(m, target);
       /* 被打的是 AI 而不是玩家时，欺骗与规避的概率都要打折 ——
          见 CFG.combat.aiFlareEffectMul 的说明。 */
-      const vsAI = (target !== AC.Player);
+      /* 联机里其他玩家以 mpProxy 代理机形式出现；它们也是真人飞机，不能按 AI 概率打折。 */
+      const isPlayerProxy = !!(target && target.mpProxy && target.mpId && String(target.mpId).indexOf('npc_') !== 0);
+      const vsAI = (target !== AC.Player) && !isPlayerProxy;
       let pFlare = 0;
       if (dec.flare) {
         const pSingle = U.lerp(F.pFront, F.pTail, tailN);
