@@ -1170,7 +1170,7 @@
       setTimeout(function () {
         if (!B.active) { B.respawning = false; return; }
         setLocalUndeployed();
-        B.respawning = false; B.phase = 'deploy'; B.deploying = true; B.deploySelected = null; B.deployCooldownUntil = Date.now() + 10000;
+        B.respawning = false; B.phase = 'deploy'; B.deploying = true; B.deploySelected = myTeam(); B.deployCooldownUntil = Date.now() + 10000;
         ensureDeployUI(); var l = document.getElementById('mpLoading'); if (l) l.classList.add('hidden');
         var d = document.getElementById('mpDeploy'); if (d) { d.classList.remove('hidden'); d.classList.remove('mp-deploy-leaving'); }
         document.body.classList.add('mp-deploy-on'); document.body.classList.add('mp-battle-on');

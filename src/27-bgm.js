@@ -17,6 +17,7 @@
   var _unlocking = null;
   var _endTimer = 0;
   var _lastAppliedVol = -1;
+  var _backgrounded = false;
 
   function trackIndex() {
     if (!M || !M.tracks) return -1;
@@ -85,8 +86,18 @@
       }, FADE_OUT * 1000 + 150);
     }
   }
+  function stopForBackground() {
+    clearTimeout(_endTimer); _endTimer = 0; _want = false;
+    if (M && _started) {
+      try { if (M._bgmSetLevel) M._bgmSetLevel(0); if (M._bgmStop) M._bgmStop(); } catch (e) {}
+    }
+    _started = false;
+  }
   function tick() {
     if (!M) { M = window.MusicLab; if (!M) return; }
+    /* 浏览器切屏、最小化或应用进后台：直接停掉 BGM（不留在后台播放）；回到前台再按当前界面决定是否重新淡入。
+       曲目在 MusicLab 调度器中按 c.step 达到总步数后归零继续，天然无限循环。 */
+    if (document.hidden || _backgrounded) { if (_want || _started) stopForBackground(); return; }
     var want = shouldPlay();
     if (want !== _want) { _want = want; apply(want); }
     else if (want && _started && _unlocked) {
@@ -110,11 +121,17 @@
     _tick: tick,
     _apply: apply,
     state: function () {
-      return { want: _want, started: _started, unlocked: _unlocked, volume: _vol, effectiveVolume: effectiveVol(), playing: !!(M && M.state && M.state().playing), level: (M && M._bgmLevel) ? M._bgmLevel() : 0, track: (M && M.tracks && trackIndex() >= 0) ? M.tracks[trackIndex()].title : '' };
+      return { want: _want, started: _started, unlocked: _unlocked, backgrounded: _backgrounded || !!document.hidden, volume: _vol, effectiveVolume: effectiveVol(), playing: !!(M && M.state && M.state().playing), level: (M && M._bgmLevel) ? M._bgmLevel() : 0, track: (M && M.tracks && trackIndex() >= 0) ? M.tracks[trackIndex()].title : '' };
     }
   };
   AC.Bgm = Bgm;
 
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { _backgrounded = true; stopForBackground(); }
+    else { _backgrounded = false; tick(); }
+  });
+  window.addEventListener('blur', function () { _backgrounded = true; stopForBackground(); });
+  window.addEventListener('focus', function () { _backgrounded = false; tick(); });
   ['pointerdown', 'touchstart', 'keydown'].forEach(function (ev) {
     document.addEventListener(ev, function () {
       if (_want && (!_unlocked || (_unlocked && M && M._bgmIsRunning && !M._bgmIsRunning())) && !_unlocking) resumeAudio();

@@ -94,7 +94,13 @@
     if (frames.length > 1) send.timer = setInterval(function () { if (!send.canvas) return; send.index = (send.index + 1) % send.frames.length; show(send.index); }, FRAME_MS);
     return { total: frames.length };
   }
-  function stopStream(stream) { if (!stream) return; try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} }
+  function stopStream(stream) {
+    if (!stream) return;
+    /* B站 Toy 的 requestCamera 返回的流必须通过 toy.stopMedia(stream) 释放；只 stop track
+       在部分宿主里摄像头系统指示灯不会熄灭。普通 getUserMedia 流仍走 track.stop 兜底。 */
+    try { if (window.toy && typeof window.toy.stopMedia === 'function') window.toy.stopMedia(stream); } catch (e) {}
+    try { stream.getTracks().forEach(function (t) { try { t.stop(); } catch (e2) {} }); } catch (e) {}
+  }
   function stopScanner() {
     scan.seq++;
     scan.running = false;
@@ -150,7 +156,9 @@
       if (onStatus) onStatus({ ok: true, msg: '正在扫描二维码，请对准右侧的码' });
       return true;
     } catch (e) {
-      if (mySeq === scan.seq) { scan.running = false; scan.video = null; }
+      try { stopStream(stream); } catch (e2) {}
+      try { if (video && video.srcObject) video.srcObject = null; } catch (e3) {}
+      if (mySeq === scan.seq) { scan.running = false; scan.video = null; scan.stream = null; }
       if (onStatus) onStatus({ ok: false, msg: '无法打开摄像头：' + (e && e.message ? e.message : '没有权限或设备不可用') });
       return false;
     }

@@ -52,10 +52,10 @@
   const _v5 = new THREE.Vector3();  // 失速低头力矩：转轴（forward × down）
   const _q2 = new THREE.Quaternion();
   const REAR_Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
-  /* 第 204 轮：后视不再单挂机尾替身。保留当前完整座舱模型，让镜头位于座椅上方一点，
-     朝机尾看；既能看到座椅靠背/头枕，也能看到后机身与垂尾，避免大屏上只看到机尾横截面。 */
-  const REAR_CAM_LOCAL = new THREE.Vector3(0, 1.72, -0.55);
-  const REAR_PITCH = -0.18;
+  /* 第 211 轮：按用户指正，后视应恢复昨天（2026-12-19 成品仓提交 82bfa11）那一版长期
+     不变的后视：镜头在原第一视角眼位向后 180°，隐藏整座舱组，只显示 cockpit.tail 的尾段内模。
+     第 209/210 轮的“座舱+座椅向后看”和第三视角外模都不是这一版。未执行任何 Git 回退，
+     仅按旧分支手工恢复；机尾筒体仍保留已向前延伸到相机后方的修改，开口截面不再可见。 */
   /* 自由视角：头部转动用独立临时对象（_e / _q 在别处有重叠使用） */
   const _lookE = new THREE.Euler();
   const _lookQ = new THREE.Quaternion();
@@ -1848,20 +1848,15 @@
         }
 
         /* ---- 后视 ----
-           第 204 轮：不再把座舱藏起来只看单独的尾部替身。后视时保留当前座舱/座椅，
-           把镜头放到座椅上方一点并朝机尾看；座舱后隔板、靠背和头枕会遮住尾部模型
-           的前端截面，画面里同时有座椅和后机身，避免大屏上的横截面穿帮。 */
+           第 211 轮：恢复昨天（82bfa11）那一版长期不变的后视模型：
+           镜头保持第一视角眼位向后 180°，隐藏 cockpit.group，只显示 cockpit.tail。
+           不显示座舱座椅，也不使用第三视角外模；筒体已向前延伸遮住前端开口截面。 */
         if (this.input.rearView) {
-          _v.copy(this._camOffset).applyQuaternion(this.quat).add(this.pos);
-          _v2.copy(REAR_CAM_LOCAL).applyQuaternion(this.quat).add(this.pos);
-          cam.position.copy(_v2);
           if (this.cockpit) {
-            this.cockpit.group.visible = true;
+            this.cockpit.group.visible = false;
             if (this.cockpit.tail) this.cockpit.tail.visible = true;
           }
           cam.quaternion.multiply(REAR_Q);
-          _q.setFromAxisAngle(new THREE.Vector3(1, 0, 0), REAR_PITCH);
-          cam.quaternion.multiply(_q);
         } else if (this.cockpit) {
           /* 有相机覆盖（航母第三人称机位）时把座舱藏起来 ——
              否则从外面会看到一整套座舱连同 HUD 玻璃浮在甲板上。 */

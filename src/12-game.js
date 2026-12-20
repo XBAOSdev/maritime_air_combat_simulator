@@ -1026,7 +1026,7 @@
       AC.Trails.update(dt, this.camera);   // 近镜头航迹渐隐，穿烟不挡视野
       this._updateTrails(dt);              // 巡航展示也有航迹，画面更活
       AC.Cockpit.updateInstruments(dt);
-      AC.Audio.updateEngine(dt, 0.35, false, p.speed, true);
+      /* 大厅/地图选择由 BGM 接管，不再播放菜单巡航的引擎声与风噪。 */
     },
 
     /* 【第 58 轮】玩家状态的最后一道数值闸。
@@ -1206,10 +1206,15 @@
       }
 
       /* ---- 音效 ---- */
-      AC.Audio.updateEngine(
-        dt, AC.Player.throttle, AC.Player.burnerActive,
-        AC.Player.speed, AC.Player.alive
-      );
+      /* 只要 BGM 处于应播放状态（大厅/选择/载入部署/结算/暂停），就静音引擎、风噪与座舱氛围；飞行中 BGM 退出后才恢复。 */
+      const bgmOn = !!(AC.Bgm && AC.Bgm.state && AC.Bgm.state().want);
+      if (bgmOn) { AC.Audio.stopEngine(); AC.Audio.quietAmbient(); }
+      else {
+        AC.Audio.updateEngine(
+          dt, AC.Player.throttle, AC.Player.burnerActive,
+          AC.Player.speed, AC.Player.alive
+        );
+      }
 
       /* ---- 来袭导弹检测 + 蜂鸣器告警 ---- */
       this._updateIncomingMissiles(dt);
@@ -1284,7 +1289,8 @@
           lockAlarm > 0.10 ||
           hullFrac < (CFG.audio.hullWarnFrac === undefined
             ? 0.50 : CFG.audio.hullWarnFrac);
-        AC.Audio.updateAmbient(dt, danger, this.enemies.length > 0);
+        if (bgmOn) AC.Audio.quietAmbient();
+        else AC.Audio.updateAmbient(dt, danger, this.enemies.length > 0);
       }
 
       /* ---- 计分滚动 ---- */

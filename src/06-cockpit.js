@@ -3997,7 +3997,9 @@
           n: 2.35
         };
       };
-      const deck = loftBody(1.15, 5.05, 22, 26, deckSec, matHull, true);
+      /* 第 210 轮：后视筒体从 z=1.15 向前延长到 z=-2.0，起点已经越过摄像机（z=-0.55）约 1.45m，
+         后视/自由回头时不会再看到筒体前端开口的横截面；依旧是一整条连续旋成体。 */
+      const deck = loftBody(-2.0, 5.05, 32, 26, deckSec, matHull, true);
       deck.name = 'tailFuselage';
       g.add(deck);
       // 机背脊线：一条细长的圆角凸起（把一块光板读成"有结构的机体"）
@@ -4062,13 +4064,18 @@
          翼尖 2.85+1.53+0.12 = 4.50 ⇒ 后缘是一条直线。
          ⚠ 翼尖弦心仍是 4.38（= z 2.85 + sweep 1.53）——
          配重舱 / 航行灯 / 频闪三件的 z 全部按 4.38 摆，改翼必须守住这一条。 */
+      /* 第 209 轮：第一视角自由回头时，机翼相对座舱仍然太小。按第三视角外模
+         6.96m 半展作参照，把半展从 5.20 放大到 7.80，根弦 3.50→4.70、
+         尖弦 0.25→0.34、后掠同步加大，后缘仍保持一条齐线。 */
       const HSTAB = {
-        span: 5.20, rootChord: 3.50, tipChord: 0.25,
-        thick: 0.16, sweep: 1.63, dihedral: 0.12, y: -0.16, z: 2.75
+        span: 7.80, rootChord: 4.70, tipChord: 0.34,
+        thick: 0.16, sweep: 2.18, dihedral: 0.12, y: -0.16, z: 2.70
       };
       /* 翼尖挂件一律由 span 推出来 —— 上一轮半展从 3.34 一路改到 4.70，
          写死的 3.36 / 3.60 / 3.54 会让灯全留在内翼上。 */
       const TIP_X = HSTAB.span;
+      const TIP_Z = HSTAB.z + HSTAB.sweep;
+      const WING_REAR = HSTAB.z + HSTAB.rootChord / 2;
       for (const sx of [-1, 1]) {
         g.add(wingMesh(sx, HSTAB));
         /* 翼尖配重：收成圆头的短舱。翼尖弦只有 0.24，短舱长 0.30 ——
@@ -4081,7 +4088,7 @@
           const k = Math.sqrt(Math.max(0.04, 1 - Math.pow(2 * u - 1, 2)));
           return { hw: 0.15 * k, hh: 0.075 * k, n: 2 };
         }, matFrame, true);
-        wt.position.set(sx * (TIP_X + 0.02), -0.02, 4.38);
+        wt.position.set(sx * (TIP_X + 0.02), -0.02, TIP_Z);
         g.add(wt);
         /* ---- 翼尖航行灯：左红右绿（真实航行灯约定）----
            摆在翼尖**前缘**（z=4.28，正是翼尖前缘 4.26 的位置）：
@@ -4094,15 +4101,15 @@
            缩小的同时要保持"夜里远处还看得见"，靠的是灯罩那层半透明壳
            而不是灯块本身的体积。 */
         g.add(box(0.085, 0.09, 0.14,
-          sx < 0 ? matNavL : matNavR, [sx * (TIP_X + 0.24), -0.02, 4.28]));
+          sx < 0 ? matNavL : matNavR, [sx * (TIP_X + 0.24), -0.02, TIP_Z - 0.10]));
         /* 灯罩外的一圈弱光（同色、半透明）：只有 10cm 见方的实体灯块
            在夜里太"硬"，加一层壳才像"在发光"而不是"贴了个色块"。 */
         g.add(box(0.115, 0.12, 0.19,
-          sx < 0 ? matNavGlowL : matNavGlowR, [sx * (TIP_X + 0.245), -0.02, 4.28]));
+          sx < 0 ? matNavGlowL : matNavGlowR, [sx * (TIP_X + 0.245), -0.02, TIP_Z - 0.10]));
         /* 频闪灯：原来摆在 (span+0.20, +0.08, 4.62) —— 那已经在翼尖后缘
            **之外**了，从后视看是一小方块悬在空气里（"航行灯悬空"的一部分）。
            现在坐落在配重舱顶上（舱顶 y≈+0.055），压在翼尖弦中间。 */
-        g.add(box(0.085, 0.085, 0.085, matStrobe, [sx * (TIP_X + 0.02), 0.055, 4.36]));
+        g.add(box(0.085, 0.085, 0.085, matStrobe, [sx * (TIP_X + 0.02), 0.055, TIP_Z - 0.02]));
       }
       /* 平尾与后机身的整流罩：一颗**横向拉长的椭球**，把翼根与机身之间
          包圆。旧版是一只 0.72×0.26×0.86 的方盒，四个角正好卡在翼根上，
@@ -4136,8 +4143,8 @@
            探出 13cm，远看是后缘上几个"挂在外面的小方块"。
            现在压到翼厚之内、只留 4cm 的铰链唇口。 */
         for (const sx of [-1, 1]) {
-          g.add(box(1.70, 0.06, 0.20, matHull,
-            [sx * 2.10, -0.075, 4.44], [0, sx * -0.10, sx * 0.03]));
+          g.add(box(2.60, 0.06, 0.20, matHull,
+            [sx * 3.15, -0.075, WING_REAR - 0.06], [0, sx * -0.10, sx * 0.03]));
         }
 
         /* ---- 双发短舱：包住喷口的整流罩 + 进气唇口。
@@ -4195,7 +4202,7 @@
             const t = new THREE.Mesh(
               new THREE.ConeGeometry(0.012, 0.16, 5), matFrame);
             t.rotation.x = Math.PI / 2;
-            t.position.set(sx * (1.05 + i * 0.42), -0.08, 4.80 + i * 0.040);
+            t.position.set(sx * (1.35 + i * 0.62), -0.08, WING_REAR + 0.30 + i * 0.040);
             g.add(t);
           }
         }
