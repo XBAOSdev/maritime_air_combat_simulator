@@ -1970,7 +1970,10 @@
     /* 第 126 轮：大厅 → 整页模式选择（state='select'）。 */
     openModeSelect() { this.setState('select'); },
 
-    quitToMenu() {
+    /* opts.keepDisplay=true：只清理本局并切回选择页，不退全屏、不请求竖屏。
+       联机结束本局返回联机设置时用，避免手机端弹出取消全屏/旋转提示。 */
+    quitToMenu(opts) {
+      const keepDisplay = !!(opts && opts.keepDisplay);
       for (let i = 0; i < this.enemies.length; i++) this.enemies[i].dispose(this.scene);
       this.enemies.length = 0;
       for (let i = 0; i < this.allies.length; i++) this.allies[i].dispose(this.scene);
@@ -1985,12 +1988,15 @@
       if (AC.Sea && AC.Sea.active) AC.Sea.stop();
       AC.Player.reset();
 
-      /* 回大厅：容器切回竖屏（「自动横屏」开启时 Toy 内部会保持横屏） */
-      if (AC.Toy && AC.Toy.requestPortrait) AC.Toy.requestPortrait();
-      /* 第 126 轮：手机端回大厅要退出全屏（浏览器 Fullscreen API + 方向锁）。
-         Toy 容器的沉浸态由上面 requestPortrait() 的 immersive:false 一起退掉。
-         PC 端 AC.Display.exitFullscreen() 直接 no-op。 */
-      if (AC.Display && AC.Display.exitFullscreen) AC.Display.exitFullscreen();
+      /* 回大厅默认切回竖屏并退出全屏；联机返回房间设置时保留当前横屏与全屏状态。 */
+      if (!keepDisplay) {
+        /* 回大厅：容器切回竖屏（「自动横屏」开启时 Toy 内部会保持横屏） */
+        if (AC.Toy && AC.Toy.requestPortrait) AC.Toy.requestPortrait();
+        /* 第 126 轮：手机端回大厅要退出全屏（浏览器 Fullscreen API + 方向锁）。
+           Toy 容器的沉浸态由上面 requestPortrait() 的 immersive:false 一起退掉。
+           PC 端 AC.Display.exitFullscreen() 直接 no-op。 */
+        if (AC.Display && AC.Display.exitFullscreen) AC.Display.exitFullscreen();
+      }
 
       this.setState('menu');
     },

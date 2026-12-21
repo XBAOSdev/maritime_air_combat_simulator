@@ -2726,6 +2726,7 @@ h3 {
 .mpr-row-dur > label { padding-top: 2px; }
 .mpr-dur { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: 1fr; gap: 2px 6px; align-items: center; }
 .mpr-dur input[type="range"] { width: 100%; min-width: 0; accent-color: var(--brass); height: 22px; margin: 0; }
+.mpr-dur output { display: none !important; }
 .mpr-dur-ticks { grid-column: 1 / -1; display: flex; justify-content: space-between; font-size: 9.5px; color: rgba(158,172,164,.62); padding-right: 0; }
 .mpr-hint { margin: 6px 0 8px; font-size: 10.5px; line-height: 1.5; color: rgba(158,172,164,.72); }
 .mpr-mapwrap { border-top: 1px solid var(--line); padding-top: 7px; }

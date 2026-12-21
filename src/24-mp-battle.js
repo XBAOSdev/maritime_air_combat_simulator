@@ -1157,8 +1157,8 @@
     var S = sec(); if (S) { S.matchActive = false; S.midInvite = false; }
     if (AC.Game) {
       AC.Game._mpBattle = null; AC.Game._pullArmed = false;
-      try { AC.Game.quitToMenu(); AC.Game.openModeSelect(); } catch (e1) {}
-      try { if (AC.Display && AC.Display.enterTask) AC.Display.enterTask(); } catch (e2) {}
+      /* 返回联机设置不是回主大厅：不要退出全屏或请求竖屏，否则手机端会弹旋转通知。 */
+      try { AC.Game.quitToMenu({ keepDisplay: true }); AC.Game.openModeSelect(); } catch (e1) {}
     }
     if (AC.MP && AC.MP.showRoomPage) AC.MP.showRoomPage();
   }
